@@ -26,6 +26,7 @@ E="$TMP/rg/prboom-go/components/prboom"
 SAN="-fsanitize=address,undefined -fno-sanitize=signed-integer-overflow -fno-sanitize-recover=all"
 CFLAGS="-m32 -std=gnu17 -O1 -g -w -fwrapv -DHAVE_CONFIG_H -DRETRO_GO=1 $SAN -I$ROOT/tools/pc_shim -I$ROOT/tools -I$E"
 mkdir -p "$TMP/obj"
+PIDS=
 for f in "$E"/*.c; do
 	n=$(basename "$f" .c)
 	case $n in
@@ -36,8 +37,9 @@ for f in "$E"/*.c; do
 		*) X= ;;
 	esac
 	gcc $CFLAGS $X -c "$f" -o "$TMP/obj/$n.o" &
+	PIDS="$PIDS $!"
 done
-wait
+for p in $PIDS; do wait "$p"; done # each compile's status: a bare wait ignores failures
 gcc $CFLAGS "$TMP"/obj/*.o "$ROOT/tools/pc_platform.c" "$ROOT/tools/smoke_test.c" -lm -o "$TMP/smoke"
 
 cd "$TMP" # PrBoom writes its config and savegames to the working directory

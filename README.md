@@ -157,6 +157,8 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
   - 17: the hardware revision in eFuse checked at boot: anything but 2.0 or 2.6 is refused with a message.
   - 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
   - 19: with all 8 sound channels busy, a new sound replaces the oldest one, not always channel 0's.
+  - 20: from a second review: dimming and undimming the screen no longer stall the game for up to half a second,
+    and Doom's argument list has room to spare.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
