@@ -55,7 +55,7 @@ symbols/strings for what a change is meant to do.
 - Standalone: `RG_APP_LAUNCHER` is "prboom-go", the only app partition (factory, no otadata), so retro-go's
   "quit" restarts into Doom's WAD picker (patch 03; normally retro-go's launcher passes the file).
 - PC tools: `tools/pc_platform.c` is PrBoom's `I_*` layer mirroring `prboom-go/main/main.c` (320x240, palette via
-  `V_BuildPalette`, SFX channels, MUS->MIDI->OPL), with `tools/pc_shim/rg_system.h` standing in for retro-go.
+  `V_BuildPalette`, SFX channels with `starttic` as main.c since patch 19, MUS->MIDI->OPL), with `tools/pc_shim/rg_system.h` standing in for retro-go.
   Virtual clock: `I_StartTic` moves it to the next tic once per `gametic` (`D_Display`'s `D_BuildNewTiccmds` calls
   it a second time per pass), `I_uSleep` advances it (wipes wait on `I_GetTime`); hooks `pc_frame`/`pc_tic`,
   input via `pc_key` (`D_PostEvent`). Built `-m32` like the ESP32 (on 64-bit, `rcolumn_t` and friends misalign).
@@ -68,7 +68,9 @@ symbols/strings for what a change is meant to do.
 - Power (patch 11, `prboom-go/main/main.c`, after CGB-Bit/Anarch-Bit): `power_tick()` runs in every `I_StartTic`
   (not while retro-go's menus or the WAD picker block): idle for the "Auto sleep" setting (patch 18: Off/1/5/15/
   30 min, default 5, `NS_APP` "AutoSleep") -> `power_off()`, dimmed 10 s before by LEDC fades on retro-go's
-  backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value);
+  backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value; the ESP32 can't
+  stop a fade and a fade's start blocks in the driver until the running one ends, so `power_tick` holds a change
+  until `fade_end`, except with a menu key down, patch 20);
   battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, high =
   charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
   ignored, and without eFuse ADC calibration (`battery_trusted`) battery handling is off: retro-go's 1100 mV
@@ -84,6 +86,8 @@ symbols/strings for what a change is meant to do.
   real sleeps would need a finer FreeRTOS tick than retro-go's 100 Hz), `R:p+f` = frames shown per second (max 35).
 - Buffers in `app_main` and on the power-off path are static: `D_DoomMain` never returns, and the main task's
   8 KB stack is retro-go's minimum. Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap.
+  In PrBoom's sources `malloc`/`realloc`/`free` are `Z_*` macros (`z_zone.h`): never NULL; when memory runs out
+  they purge `PU_CACHE` and retry, then `I_Error`, so a missing NULL check there isn't a bug.
 - Power-safe saves (patch 16): `M_WriteFile` (only savegames use it) writes `<name>.tmp`, renames the old file to
   `.bak`, the `.tmp` into place, removes the `.bak`: FatFs `f_rename` refuses an existing target, so no single
   atomic replace. `M_RecoverFile` restores a `.bak` when `<name>` is missing; every reader calls it first

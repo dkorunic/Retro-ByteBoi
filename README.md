@@ -96,7 +96,7 @@ usually says what it needs ("Advanced engine needed", "Source port"): pick one t
 | C | use (doors, switches) |
 | C + A | next weapon |
 | C + B | Doom menu (new game, save, load, options); held: retro-go menu (quit to the WAD picker, ...) |
-| C + Up | retro-go options (volume, brightness, gamma boost) |
+| C + Up | retro-go options (volume, brightness, gamma boost, auto sleep) |
 
 C is "use", the most frequent action after firing, so it works while walking; the rarer actions are combinations
 with it (pressing C first just "uses" briefly).
