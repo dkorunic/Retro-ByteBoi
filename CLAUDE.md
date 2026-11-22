@@ -17,6 +17,7 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
 idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
 tools/smoke_test.sh                   # PC, ASan/UBSan, ~1.5 min: attract loop + play/save/load, both Freedoom IWADs
 tools/make_demo.sh                    # PC: regenerates demo.gif (Pillow, gifsicle)
+web/build.sh <out dir> build/byteboi-doom.bin <version>   # browser installer site (CI does this on v* tags)
 ```
 
 The smoke test covers the engine and patches, not the device side (display, buttons, SD, audio): a build that
@@ -58,6 +59,19 @@ symbols/strings for what a change is meant to do.
   input via `pc_key` (`D_PostEvent`). Built `-m32` like the ESP32 (on 64-bit, `rcolumn_t` and friends misalign).
   The engine logs with plain `vprintf` to stdout; tools report on stderr. Sanitizer findings that are real bugs
   become patches (05-09); idioms touching valid memory get per-file exemptions in `smoke_test.sh`, with reasons.
+- Power (patch 11, `prboom-go/main/main.c`, after CGB-Bit/Anarch-Bit): `power_tick()` runs in every `I_StartTic`
+  (not while retro-go's menus or the WAD picker block): 2 min idle -> `power_off()`, dimmed at 110 s by LEDC fades
+  on retro-go's backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value);
+  battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, high =
+  charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
+  ignored, so a bad ADC can't power off every boot. `power_off()` mirrors ByteBoi-Library `shutdown()`
+  (backlight/amp held off, no wake source, RTC domains off) then `rg_system_sleep()`; `app_main` releases the
+  holds. Resume: `store_resume()` saves with `G_SaveGameNow(99)` (patch 10: `G_SaveGame` waits for a tic that
+  never comes) and writes `retro-go/saves/doom/resume.txt` (IWAD, PWAD or "", save path) after the save; boot
+  removes the record before using it (resume once; a crash while loading doesn't loop), skips the picker and
+  passes `-loadgame 99`. The smoke test's resume-store/resume-load cover the engine part.
+- Statistics (patch 12): retro-go's per-second `STATS` line at info level; `BUSY` excludes `I_uSleep` time
+  (patch 11), `R:p+f` = frames shown per second (max 35).
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
@@ -68,6 +82,20 @@ an external Lyontek LY68L6400 PSRAM (64 Mbit, ESP32 maps 4 MB of it; CS GPIO16, 
 74HC165 buttons (data GPIO4), DAC speaker GPIO25 with amplifier shutdown GPIO13 (high = off), battery GPIO36 via
 a 4:1 divider (3650-4100 mV = 0-100%). The CircuitMess library draws its games at 160x120 doubled; the panel
 itself is 320x240.
+
+## CI and the browser installer
+
+- `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib` for `-m32`), firmware job
+  (`tools/build.sh` in a digest-pinned `espressif/idf:v5.4.1` container, which lacks `rsync`/`patch` until
+  installed), and on `v*` tags a release job (the only one with `contents: write`: `byteboi-doom.bin` at 0x0,
+  `byteboi-doom-app.bin` = `prboom-go.bin` at 0x10000) and a GitHub Pages job. Actions are pinned to commit SHAs
+  (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
+  Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
+- `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0
+  (`web/build.sh` refuses an image without the bootloader's 0xE9 at 0x1000, i.e. the app alone).
+  `"new_install_prompt_erase": true`: without it ESP Web Tools erases the whole chip on every install (no Improv
+  Serial); erasing is harmless here (saves and retro-go settings are on the SD card, no NVS use without
+  networking) but optional. The page can't back up the stock firmware; README's esptool steps do.
 
 ## Conventions
 

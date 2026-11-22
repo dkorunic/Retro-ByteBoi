@@ -90,6 +90,7 @@ static inline int byteboi_revision(void) { return REG_READ(EFUSE_BLK3_RDATA0_REG
 #define RG_BATTERY_ADC_CHANNEL      ADC_CHANNEL_0
 #define RG_BATTERY_CALC_PERCENT(raw) (((raw) * 4.f - 3650.f) / (4100.f - 3650.f) * 100.f)
 #define RG_BATTERY_CALC_VOLTAGE(raw) ((raw) * 4.f * 0.001f)
+#define BYTEBOI_GPIO_CHARGING       GPIO_NUM_39 // high while charging (ByteBoi-Library Pin::DetChrg); for patch 11
 
 // SPI Display
 #define RG_GPIO_LCD_MISO            GPIO_NUM_NC

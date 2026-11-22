@@ -1,0 +1,15 @@
+ByteBoi-Doom: retro-go's statistics line every second at info level (release builds log info, not debug), as
+CGB-Bit prints its load: "BUSY:n%" is the Doom task's load (patch 11), "FPS:t (S:s R:p+f)" the tics run per
+second and, of them, the frames skipped and shown (partial + full updates; at most 35, Doom's tic rate).
+
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -262,7 +262,7 @@
+         update_indicators(false);
+ 
+         // Try to avoid complex conversions that could allocate, prefer rounding/ceiling if necessary.
+-        rg_system_log(RG_LOG_DEBUG, NULL, "STACK:%d, HEAP:%d+%d (%d+%d), BUSY:%d%%, FPS:%d (S:%d R:%d+%d), BATT:%d",
++        rg_system_log(RG_LOG_INFO, NULL, "STACK:%d, HEAP:%d+%d (%d+%d), BUSY:%d%%, FPS:%d (S:%d R:%d+%d), BATT:%d",
+             statistics.freeStackMain,
+             statistics.freeMemoryInt / 1024,
+             statistics.freeMemoryExt / 1024,

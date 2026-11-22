@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds PrBoom from the patched retro-go tree (tools/patch_retro_go.sh) with the PC platform layer
 # (tools/pc_platform.c) under ASan/UBSan and runs tools/smoke_test.c on Freedoom (tools/get_freedoom.sh): the attract
-# mode (title screens, demos), scripted play on several maps with a save and load, both IWADs. 32-bit (-m32), as the
-# ESP32: pointer sizes and structure layouts as on the device. A few minutes. Runs in CI.
+# mode (title screens, demos), scripted play on several maps with a save and load, and the firmware's resume (a save
+# at once, then a fresh start with -loadgame), on both IWADs. 32-bit (-m32), as the ESP32: pointer sizes and
+# structure layouts as on the device. A few minutes. Runs in CI.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 sh "$ROOT/tools/get_freedoom.sh"
@@ -39,5 +40,7 @@ for wad in freedoom1 freedoom2; do
 	# stdout is the engine's log; results and sanitizer reports go to stderr
 	"$TMP/smoke" "$ROOT/wads/$wad.wad" attract >/dev/null
 	"$TMP/smoke" "$ROOT/wads/$wad.wad" play >/dev/null
+	"$TMP/smoke" "$ROOT/wads/$wad.wad" resume-store >/dev/null
+	"$TMP/smoke" "$ROOT/wads/$wad.wad" resume-load >/dev/null
 done
 echo "smoke test passed"

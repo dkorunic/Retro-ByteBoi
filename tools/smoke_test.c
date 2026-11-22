@@ -2,6 +2,9 @@
 //   smoke_test <iwad> attract   the title screens and demos, as when the ByteBoi is left alone: every demo, to its end
 //   smoke_test <iwad> play      4 maps at the hardest skill with random input; on each, a savegame stored at the
 //                               start and loaded back later must bring back the same player and level time
+//   smoke_test <iwad> resume-store, then resume-load: the firmware's resume (patch 11): random play, a save at
+//                               once (G_SaveGameNow, patch 10) to slot 99, then a fresh start with -loadgame 99, as
+//                               the next boot does, must be in that game: the same player and level time
 // Fails on any sanitizer report, engine error (I_Error) or check below.
 #include <stdio.h>
 #include <stdlib.h>
@@ -141,11 +144,66 @@ static void play(int tic)
         release_keys();
 }
 
+// The resume test's state, carried from resume-store to resume-load in a file
+#define RESUME_STATE "resume-state.txt"
+static struct { int x, y, angle, health, ammo, leveltime, map, episode; } state;
+
+static void read_state(void)
+{
+    const player_t *p = &players[consoleplayer];
+    state.x = p->mo->x, state.y = p->mo->y, state.angle = p->mo->angle, state.health = p->health;
+    state.ammo = p->ammo[am_clip], state.leveltime = leveltime, state.map = gamemap, state.episode = gameepisode;
+}
+
+static void resume_store(int tic)
+{
+    if (tic == TICRATE) // after the title screen's start, as in play()
+        G_DeferedInitNew(sk_hard, 1, 2); // MAP02 or E1M2
+    if (tic > SECONDS(2) && tic < SECONDS(12) && tic % 15 == 0)
+        for (int k = 0; k < NUM_KEYS; k++)
+        {
+            int down = rand() % 3 == 0;
+            if (down != held[k])
+                pc_key(*keys[k], held[k] = down);
+        }
+    if (tic == SECONDS(12))
+        release_keys();
+    if (tic < SECONDS(14))
+        return;
+    CHECK(gamestate == GS_LEVEL && players[consoleplayer].playerstate == PST_LIVE);
+    read_state();
+    G_SaveGameNow(99, "Resume");
+    FILE *f = fopen(RESUME_STATE, "wb");
+    CHECK(f && fwrite(&state, sizeof(state), 1, f) == 1 && fclose(f) == 0);
+    fprintf(stderr, "resume-store: map %d, level time %d\n", state.map, state.leveltime);
+    exit(0);
+}
+
+static void resume_load(int tic)
+{
+    // -loadgame loads in the first tic's G_Ticker, before any title screen; that tic then runs, nobody moving
+    if (tic == 0)
+    {
+        CHECK(gameaction == ga_loadgame);
+        return;
+    }
+    typeof(state) stored;
+    FILE *f = fopen(RESUME_STATE, "rb");
+    CHECK(f && fread(&stored, sizeof(stored), 1, f) == 1);
+    fclose(f);
+    read_state();
+    CHECK(gamestate == GS_LEVEL && !demoplayback && usergame);
+    stored.leveltime++;
+    CHECK(!memcmp(&state, &stored, sizeof(state)));
+    fprintf(stderr, "resume-load: map %d, level time %d: the stored game\n", state.map, state.leveltime);
+    exit(0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3)
     {
-        fprintf(stderr, "usage: %s <iwad> attract|play\n", argv[0]);
+        fprintf(stderr, "usage: %s <iwad> attract|play|resume-store|resume-load\n", argv[0]);
         return 2;
     }
     srand(1);
@@ -154,10 +212,14 @@ int main(int argc, char **argv)
         pc_tic = attract;
     else if (!strcmp(argv[2], "play"))
         pc_tic = play;
+    else if (!strcmp(argv[2], "resume-store"))
+        pc_tic = resume_store;
+    else if (!strcmp(argv[2], "resume-load"))
+        pc_tic = resume_load;
     else
         return 2;
 
-    static const char *args[] = {"-iwad", NULL, "-save", "."};
+    static const char *args[] = {"-iwad", NULL, "-save", ".", "-loadgame", "99"}; // as main.c's resume
     args[1] = argv[1];
-    pc_run(4, args);
+    pc_run(pc_tic == resume_load ? 6 : 4, args);
 }

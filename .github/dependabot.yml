@@ -1,0 +1,14 @@
+# Keeps the SHA-pinned actions in .github/workflows (PRs update the SHA and version comment) and the
+# retro-go submodule up to date.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # retro-go: a PR when upstream moves. A patch in patches/ that no longer applies (patch -F0) fails the PR's CI:
+  # update or drop it (upstream may have fixed the bug) in the PR.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly

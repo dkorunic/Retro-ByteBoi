@@ -5,6 +5,14 @@ revisions 2.0 and 2.6), with the WAD files on the SD card. It is [retro-go](http
 Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 picture, sound effects and music
 (OPL emulation) on the ByteBoi's speaker, savegames on the SD card.
 
+- **Auto-sleep**: after 2 minutes without input (the screen dims 10 s before) the ByteBoi powers off as its stock
+  firmware does: switch it off and on to start again.
+- **Battery**: below 15% a red battery blinks in the top-right corner; when it's empty the ByteBoi says so and
+  powers off (at boot too). Neither while charging.
+- **Resume**: a game in progress when it auto-sleeps or the battery runs out is saved and resumes at the next
+  power-on, once, straight into it (no WAD picker). Switching off with the power switch cuts power at once, so
+  that game isn't saved: use Doom's own save for that.
+
 ![Freedoom: Phase 2 on the ByteBoi's 320x240 screen](demo.gif)
 
 *The firmware's engine and screen setup, run on a PC (`tools/make_demo.sh`) on Freedoom: Phase 2.*
@@ -24,8 +32,19 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-stock.bin       
 
 ## Flash
 
+The easiest way is the [browser installer](https://dkorunic.github.io/ByteBoi-Doom/) (ESP Web Tools, built on
+Espressif's esptool-js; desktop Chrome, Edge or Opera). It flashes the latest release. "Erase device" is
+optional: savegames and settings are on the SD card. It can't back up the stock firmware: do that first with
+esptool, above.
+
+Every `v*` tag also gets a [release](https://github.com/dkorunic/ByteBoi-Doom/releases) with two files built by CI:
+
+- `byteboi-doom.bin`: the whole flash image (bootloader, partition table, firmware), written at `0x0`.
+- `byteboi-doom-app.bin`: the firmware alone, written at `0x10000`, to update it.
+
 ```shell
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-doom.bin            # first install
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x10000 byteboi-doom-app.bin    # update
 ```
 
 The port is `COMx` on Windows and `/dev/cu.usbserial-...` (or `/dev/cu.wchusbserial...`) on macOS.
@@ -67,6 +86,17 @@ in `target/byteboi-2/config.h`, then `tools/build.sh` again:
 - Wrong or no buttons: the shift-register bit mapping in `RG_GAMEPAD_SERIAL_MAP`.
 - No SD card: the revision is read from eFuse (`byteboi_revision()`: 1 = v2.0 on SPI, 2 = v2.6 on SDMMC).
 - No sound: the amplifier enable polarity, `RG_GPIO_SND_AMP_ENABLE_INVERT`.
+- Battery percentage off (the serial log's `BATT:` is millivolts at the battery): `RG_BATTERY_CALC_PERCENT`.
+
+### Performance
+
+Every second the serial log prints retro-go's statistics, e.g.
+`STACK:..., HEAP:..., BUSY:87%, FPS:35 (S:12 R:0+23), BATT:3950`:
+
+- `R:p+f` is the frames shown per second (partial + full screen updates), at most 35: Doom's tic rate, which
+  the game itself keeps whatever the frame rate (`S`: tics run without a frame drawn).
+- `BUSY` is the Doom task's load: the share of time not spent waiting for the next tic. Near 100% with `R`
+  under 35 means the frame rate is limited by the CPU, the PSRAM cache or the display's SPI transfer.
 
 ## Build
 
@@ -90,6 +120,9 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
   - 05-09: engine bugs the PC smoke test found, all bad reads: patch headers read misaligned
     from the embedded `prboom.wad`, a flag defined as 1 byte but read as 4, the sky and wall renderers reading
     past their trig tables, the status bar's ammo colour reading past `maxammo` with the fist or chainsaw.
+  - 10-12: auto-sleep, the battery warning and shutdown, resume (an immediate save, `G_SaveGameNow`, and a
+    record of the WADs; the next boot loads it with `-loadgame`), and the statistics line in the log with a
+    meaningful `BUSY`.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
@@ -109,8 +142,28 @@ tools/make_demo.sh     # -> demo.gif (needs Python with Pillow, and gifsicle)
 
 The smoke test plays each IWAD's attract loop until every demo has played to its end (11 and 5 minutes of game
 time), then 4 maps of each at the hardest skill with random input, saving at the start of each map and loading
-the save back later: the player's position, angle, health, ammo and the level time must come back. A few
+the save back later: the player's position, angle, health, ammo and the level time must come back. It also
+checks the firmware's resume: a game saved at once after random play, then a fresh start with `-loadgame` (as
+the next boot) must be in that game. The device side (timers, backlight, battery, deep sleep, the resume
+record on the SD card) isn't covered. A few
 PrBoom idioms that touch valid memory are exempted per file in `tools/smoke_test.sh`, with the reasons.
+
+## CI and the browser installer
+
+CI (`.github/workflows/build.yml`) runs the smoke test on every push and pull request, then builds the firmware
+with `tools/build.sh` in the `espressif/idf:v5.4.1` image; on `v*` tags it attaches both images to a release and
+deploys the browser installer to GitHub Pages. `web/build.sh <dir> <byteboi-doom.bin> <version>` assembles that
+site (the page, the whole image, ESP Web Tools from npm checked against a pinned hash). Pages must be set to
+"GitHub Actions" and the `github-pages` environment must allow `v*` tags (by default it only allows the default
+branch):
+
+```shell
+gh api -X POST repos/dkorunic/ByteBoi-Doom/pages -f build_type=workflow
+gh api -X POST repos/dkorunic/ByteBoi-Doom/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
+```
+
+Dependabot keeps the SHA-pinned actions and the retro-go submodule current; a retro-go update that a patch no
+longer fits fails its pull request's CI.
 
 ## License
 
