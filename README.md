@@ -86,7 +86,8 @@ in `target/byteboi-2/config.h`, then `tools/build.sh` again:
 - Wrong or no buttons: the shift-register bit mapping in `RG_GAMEPAD_SERIAL_MAP`.
 - No SD card: the revision is read from eFuse (`byteboi_revision()`: 1 = v2.0 on SPI, 2 = v2.6 on SDMMC).
 - No sound: the amplifier enable polarity, `RG_GPIO_SND_AMP_ENABLE_INVERT`.
-- Battery percentage off (the serial log's `BATT:` is millivolts at the battery): `RG_BATTERY_CALC_PERCENT`.
+- Battery percentage off (the serial log's `BATT:` is millivolts at the battery): `RG_BATTERY_CALC_PERCENT`. A
+  chip without eFuse ADC calibration logs "No ADC calibration in eFuse": no battery warning or shutdown then.
 
 ### Performance
 
@@ -95,7 +96,8 @@ Every second the serial log prints retro-go's statistics, e.g.
 
 - `R:p+f` is the frames shown per second (partial + full screen updates), at most 35: Doom's tic rate, which
   the game itself keeps whatever the frame rate (`S`: tics run without a frame drawn).
-- `BUSY` is the Doom task's load: the share of time not spent waiting for the next tic. Near 100% with `R`
+- `BUSY` is the Doom task's load: the share of time not spent waiting for the next tic (that wait is a busy
+  loop, as retro-go's 100 Hz scheduler tick is too coarse to sleep in, so it isn't idle power). Near 100% with `R`
   under 35 means the frame rate is limited by the CPU, the PSRAM cache or the display's SPI transfer.
 
 ## Build
@@ -123,6 +125,9 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
   - 10-12: auto-sleep, the battery warning and shutdown, resume (an immediate save, `G_SaveGameNow`, and a
     record of the WADs; the next boot loads it with `-loadgame`), and the statistics line in the log with a
     meaningful `BUSY`.
+  - 13-15: from a review of the device code: the SDMMC lines' internal pull-ups (v2.6's SD data line has no
+    external one), a save whose final write to the card failed no longer counts as saved, and the wait for the
+    next tic is counted as waiting in `BUSY`.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.

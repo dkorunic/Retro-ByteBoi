@@ -1,0 +1,14 @@
+ByteBoi-Doom: the internal pull-ups on the SDMMC lines (v2.6). SD needs CMD and D0 pulled up; ESP-IDF only enables
+them with SDMMC_SLOT_FLAG_INTERNAL_PULLUP, and D0 (GPIO2) has no external one on the ByteBoi: ByteBoi-Library sets
+GPIO2's internal pull-up on v2.6 for SD_MMC to work at all. Without it D0 floats (mount failures, CRC errors).
+
+--- a/components/retro-go/rg_storage.c
++++ b/components/retro-go/rg_storage.c
+@@ -145,6 +145,7 @@
+ 
+     sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
+     slot_config.width = 1;
++    slot_config.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+ #if SOC_SDMMC_USE_GPIO_MATRIX
+     slot_config.clk = RG_GPIO_SDSPI_CLK;
+     slot_config.cmd = RG_GPIO_SDSPI_CMD;

@@ -92,6 +92,16 @@ static inline int byteboi_revision(void) { return REG_READ(EFUSE_BLK3_RDATA0_REG
 #define RG_BATTERY_CALC_VOLTAGE(raw) ((raw) * 4.f * 0.001f)
 #define BYTEBOI_GPIO_CHARGING       GPIO_NUM_39 // high while charging (ByteBoi-Library Pin::DetChrg); for patch 11
 
+// v2.6: GPIO32 switches a reference voltage onto the battery pin for calibration (ByteBoi-Library Pin::RefEn, low in
+// BatteryService::begin); undriven it may float on, and GPIO36 reads the reference, not the battery. On v2.0 GPIO32
+// is the SD card's MOSI (its RefEn, GPIO35, is input-only). Run by rg_system_init before the peripherals.
+#define RG_CUSTOM_PLATFORM_INIT()                     \
+    if (BYTEBOI_REV_2_6)                              \
+    {                                                 \
+        gpio_set_direction(GPIO_NUM_32, GPIO_MODE_OUTPUT);\
+        gpio_set_level(GPIO_NUM_32, 0);               \
+    }
+
 // SPI Display
 #define RG_GPIO_LCD_MISO            GPIO_NUM_NC
 #define RG_GPIO_LCD_MOSI            GPIO_NUM_33

@@ -36,6 +36,7 @@ jobs:
         shell: bash
         run: |
           command -v patch >/dev/null && command -v rsync >/dev/null || { apt-get update && apt-get install -y --no-install-recommends patch rsync; }
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the checkout isn't root's: git describe (version)
           . "$IDF_PATH/export.sh"
           tools/build.sh
           cp build/byteboi-doom.bin .

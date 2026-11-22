@@ -4,29 +4,33 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
   ByteBoi's power-off, as ByteBoi-Library's shutdown(): backlight and amplifier held off, deep sleep with no
   wake-up source, until the power switch cycles.
 - Below 15% a red battery blinks in the top-right corner; at 0% (3650 mV) for 10 s it powers off with a message,
-  and at boot at once, as ByteBoi-Library; never while charging (GPIO39 high).
+  and at boot at once, as ByteBoi-Library; never while charging (GPIO39 high), nor without eFuse ADC calibration
+  (retro-go's default reference can be off by nearly the battery's whole range).
 - Resume: before powering off, a game in progress is saved (G_SaveGameNow, patch 10) to slot 99, outside the
   menu's, and resume.txt records the WADs and the save; the next boot removes the record, skips the WAD picker
   and loads the save (-loadgame), once.
+- At shutdown (power-off and retro-go's own exits) the sound is silenced before Doom's zone heap is freed: the sound
+  task mixes from sound lumps in it.
 - retro-go's BUSY statistic got each tic's whole time, so read 100%: now without the time slept in I_uSleep
-  (waiting for the next tic), it is the Doom task's load.
+  (waiting for the next tic, patch 15), it is the Doom task's load.
 
 --- a/prboom-go/main/main.c
 +++ b/prboom-go/main/main.c
-@@ -43,7 +43,12 @@
+@@ -43,7 +43,13 @@
  #include <rg_system.h>
  #ifdef ESP_PLATFORM
  #include <esp_heap_caps.h>
 +#include <driver/gpio.h>
 +#include <driver/ledc.h>
 +#include <esp_sleep.h>
++#include <esp_adc_cal.h>
  #endif
 +#include <limits.h>
 +#include <stdio.h>
  
  #define AUDIO_SAMPLE_RATE 22050
  
-@@ -137,8 +142,139 @@
+@@ -137,8 +143,147 @@
      //
  }
  
@@ -43,17 +47,25 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
 +#define SLOT_ARG(slot) STRINGIFY(slot)
 +#define RESUME_PATH RG_BASE_PATH_SAVES "/doom/resume.txt" // the IWAD, the PWAD ("" if none), the save's path
 +
-+static bool low_battery;
++static bool low_battery, battery_trusted; // trusted: the ADC has eFuse calibration (set in app_main)
 +static int64_t slept_us; // in I_uSleep since the last I_StartTic: waiting for the next tic, not busy
 +static char resume_iwad[PATH_MAX], resume_pwad[PATH_MAX];
 +static const char *iwad_path = "", *pwad_path = "";
 +
-+// Empty and not charging. Readings under 3 V (a LiPo cuts off before) mean no usable reading, never empty: a
-+// wrong battery reading must not power the ByteBoi off at every boot.
++// A usable reading, not charging. Without eFuse ADC calibration retro-go assumes a 1100 mV reference, up to ~10%
++// off: ~400 mV at the battery, nearly its whole 450 mV range, so no warning or shutdown then (ByteBoi-Library fits
++// its own curve instead). Readings under 3 V (a LiPo cuts off before) are no reading either: a wrong battery
++// reading must never power the ByteBoi off at every boot.
++static bool battery_read(rg_battery_t *battery)
++{
++    *battery = rg_input_read_battery();
++    return battery_trusted && battery->present && battery->volts >= 3.f && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
++}
++
 +static bool battery_empty(void)
 +{
-+    rg_battery_t battery = rg_input_read_battery();
-+    return battery.present && battery.volts >= 3.f && battery.level < 1.f && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
++    rg_battery_t battery;
++    return battery_read(&battery) && battery.level < 1.f;
 +}
 +
 +// Fades the backlight to percent of the user's brightness: on retro-go's backlight LEDC channel (inverted output),
@@ -68,7 +80,7 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
 +// last, so a failed save leaves no record), the old save removed first so a failed save can't leave it behind.
 +static void store_resume(void)
 +{
-+    char save[PATH_MAX + 1];
++    static char save[PATH_MAX + 1]; // static: off the 8 KB main stack, which Doom's renderer needs
 +    if (gamestate != GS_LEVEL || !usergame || demoplayback || players[consoleplayer].playerstate != PST_LIVE)
 +        return;
 +    G_SaveGameName(save, sizeof(save), RESUME_SLOT, false);
@@ -127,8 +139,8 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
 +        dimmed = true;
 +    }
 +
-+    rg_battery_t battery = rg_input_read_battery();
-+    low_battery = battery.present && battery.level < LOW_BATTERY && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
++    rg_battery_t battery;
++    low_battery = battery_read(&battery) && battery.level < LOW_BATTERY;
 +    if (!battery_empty() || !battery_ok)
 +        battery_ok = now;
 +    else if (now - battery_ok >= EMPTY_US)
@@ -166,7 +178,7 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
      rg_display_submit(update, 0);
      rg_display_sync(true); // Wait for update->buffer to be released
  }
-@@ -195,6 +331,7 @@
+@@ -195,6 +340,7 @@
  void I_uSleep(unsigned long usecs)
  {
      rg_usleep(usecs);
@@ -174,13 +186,21 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
  }
  
  void I_SafeExit(int rc)
-@@ -460,8 +597,13 @@
+@@ -424,6 +570,8 @@
+     uint32_t changed = prev_joystick ^ joystick;
+     event_t event = {0};
+ 
++    power_tick(joystick || changed); // first: an undimmed screen before any menu opens below. A held key is input too
++
+     // Long press on menu will open retro-go's menu if needed, instead of DOOM's.
+     // This is still needed to quit (DOOM 2) and for the debug menu. We'll unify that mess soon...
+     if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
+@@ -460,8 +608,12 @@
          }
      }
  
 -    rg_system_tick(rg_system_timer() - last_time);
 -    last_time = rg_system_timer();
-+    power_tick(joystick || changed); // a key held down (firing, walking) is input too
 +
 +    // Busy time for retro-go's statistics (the BUSY of the log's STATS line): not the time slept waiting for a tic
 +    int64_t now = rg_system_timer();
@@ -190,7 +210,25 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
      prev_joystick = joystick;
  }
  
-@@ -546,7 +688,15 @@
+@@ -501,10 +653,16 @@
+ {
+     if (event == RG_EVENT_SHUTDOWN)
+     {
++        // ByteBoi-Doom: silence first, then free: the sound task mixes from sound lumps in the zone heap, and power_off
++        // now comes here every 2 idle minutes. 50 ms: longer than a mix of one buffer (a tic).
++        rg_audio_set_mute(true);
++        musicPlaying = false;
++        for (int i = 0; i < NUM_MIX_CHANNELS; i++)
++            channels[i].sfx = NULL;
++        rg_usleep(50000);
+         // DOOM fully fills the internal heap and this causes some shutdown
+         // steps to fail so we try to free everything!
+         Z_FreeTags(0, PU_MAX);
+-        rg_audio_set_mute(true);
+     }
+     else if (event == RG_EVENT_REDRAW)
+     {
+@@ -546,7 +704,19 @@
          .options = &options_handler,
      };
  
@@ -199,6 +237,10 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
 +    gpio_deep_sleep_hold_dis();
      app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
 +    gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
++    battery_trusted = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
++                      esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK;
++    if (!battery_trusted)
++        RG_LOGW("No ADC calibration in eFuse: battery warning and shutdown off\n");
 +    for (int i = 0; i < 20 && !rg_input_read_battery().present; i++) // retro-go's input task reads it first
 +        rg_usleep(10000);
 +    if (battery_empty()) // as ByteBoi-Library at boot: don't run an empty battery down further
@@ -206,13 +248,13 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
      rg_system_set_tick_rate(TICRATE);
  
      SCREENWIDTH = RG_MIN(rg_display_get_width(), MAX_SCREENWIDTH);
-@@ -558,13 +708,33 @@
+@@ -558,13 +728,33 @@
      const char *pwad = NULL;
      const char *rom = app->romPath;
  
 +    // The game stored at the last power-off, resumed once: the record is removed before it loads, so a later
 +    // power-off without one (the power switch) or a crash while loading starts afresh, not here again.
-+    char resume_save[PATH_MAX];
++    static char resume_save[PATH_MAX]; // static: app_main's frame stays on the main stack for the whole run
 +    bool resume = false;
 +    FILE *record = fopen(RESUME_PATH, "r");
 +    if (record)
@@ -241,7 +283,7 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
          pwad = rom;
  
      if (!iwad)
-@@ -573,15 +743,25 @@
+@@ -573,15 +763,25 @@
          rg_gui_draw_hourglass(); // Redraw hourglass to indicate loading...
      }
  

@@ -1,0 +1,14 @@
+ByteBoi-Doom: TryRunTics spins while it waits for the next tic (its I_uSleep is commented out: retro-go's 100 Hz
+FreeRTOS tick makes real sleeps too coarse). Each pass now waits in I_uSleep(100), still a busy wait (sub-tick
+rg_usleep), so timing is unchanged, but main.c counts it as waiting (patch 11): the log's BUSY is then the load.
+
+--- a/prboom-go/components/prboom/d_client.c
++++ b/prboom-go/components/prboom/d_client.c
+@@ -464,6 +464,7 @@
+         else
+ #endif
+           // I_uSleep(ms_to_next_tick*1000);
++          I_uSleep(100); // ByteBoi-Doom: waiting, for the BUSY statistic
+       }
+       if (I_GetTime() - entertime > 10) {
+ #ifdef HAVE_NET

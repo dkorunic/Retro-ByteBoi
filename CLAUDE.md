@@ -69,14 +69,21 @@ symbols/strings for what a change is meant to do.
   on retro-go's backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value);
   battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, high =
   charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
-  ignored, so a bad ADC can't power off every boot. `power_off()` mirrors ByteBoi-Library `shutdown()`
+  ignored, and without eFuse ADC calibration (`battery_trusted`) battery handling is off: retro-go's 1100 mV
+  default reference is ~±400 mV at the battery, against a 450 mV range. v2.6's battery reference switch (GPIO32;
+  v2.0's GPIO32 is SD MOSI) is driven low in `RG_CUSTOM_PLATFORM_INIT` (target config.h). `power_off()` mirrors ByteBoi-Library `shutdown()`
   (backlight/amp held off, no wake source, RTC domains off) then `rg_system_sleep()`; `app_main` releases the
   holds. Resume: `store_resume()` saves with `G_SaveGameNow(99)` (patch 10: `G_SaveGame` waits for a tic that
   never comes) and writes `retro-go/saves/doom/resume.txt` (IWAD, PWAD or "", save path) after the save; boot
   removes the record before using it (resume once; a crash while loading doesn't loop), skips the picker and
   passes `-loadgame 99`. The smoke test's resume-store/resume-load cover the engine part.
 - Statistics (patch 12): retro-go's per-second `STATS` line at info level; `BUSY` excludes `I_uSleep` time
-  (patch 11), `R:p+f` = frames shown per second (max 35).
+  (patch 11), including `TryRunTics`' spin waiting for the next tic (patch 15: `I_uSleep(100)`, still a busy wait;
+  real sleeps would need a finer FreeRTOS tick than retro-go's 100 Hz), `R:p+f` = frames shown per second (max 35).
+- Buffers in `app_main` and on the power-off path are static: `D_DoomMain` never returns, and the main task's
+  8 KB stack is retro-go's minimum. Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap.
+- Partition table: the target sdkconfig points the build's size check at rg_tool.py's generated
+  `../partitions.csv` (3 MB app), as retro-go's targets do; the real table is our `partitions.csv`.
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
