@@ -67,6 +67,25 @@ roms/doom/...             TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .
 At power-on a file picker lists them; picking a PWAD then asks for its IWAD. Savegames go to
 `retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
 
+### Finding PWADs
+
+The engine is PrBoom 2.5.0: it plays maps made for vanilla Doom, "limit-removing" ports, Boom and MBF, including
+DEHACKED lumps inside the WAD. It doesn't play maps made for ZDoom/GZDoom (UDMF or Hexen-format maps, ACS,
+DECORATE, `.pk3`/`.pk7` files), MBF21, UMAPINFO or Eternity. It loads one PWAD at a time and has no `-deh`, so a
+mod that ships its DeHackEd patch as a separate `.deh` file won't be complete. Doom's heap lives in the ByteBoi's
+4 MB of PSRAM, so very large maps or megawads with many big textures may run out of memory. A WAD's `.txt` file
+usually says what it needs ("Advanced engine needed", "Source port"): pick one that says none, Boom or MBF.
+
+- [idgames](https://www.doomworld.com/idgames/levels/) (Doomworld's archive): `doom/` and `doom2/` are mostly
+  vanilla and limit-removing maps. `Ports/` holds maps that need a source port: only its Boom/MBF ones work here.
+- [wad-archive.com, PrBoom](https://www.wad-archive.com/Category/WADs/Engine/PrBoom): WADs the site tags as
+  PrBoom, also by game ([Doom II](https://www.wad-archive.com/Category/WADs/Game/Doom-II/Engine/PrBoom),
+  [Doom](https://www.wad-archive.com/Category/WADs/Game/Doom/Engine/PrBoom)). The site sets those tags itself,
+  so still check the `.txt` file.
+- [archive.org's doom-wads](https://archive.org/download/doom-wads): a mixed collection. Its PWADs and mapsets
+  (e.g. SIGIL, Master Levels for Doom II) work. Skip its `.pk3` files: they are ZDoom mods. The commercial
+  IWADs in it are still only for people who own the games.
+
 ## Controls
 
 | ByteBoi | Doom |
@@ -137,6 +156,7 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
     `<name>.bak` until the new one is in place, and put back from it when needed.
   - 17: the hardware revision in eFuse checked at boot: anything but 2.0 or 2.6 is refused with a message.
   - 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
+  - 19: with all 8 sound channels busy, a new sound replaces the oldest one, not always channel 0's.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
