@@ -5,6 +5,9 @@
 //   smoke_test <iwad> resume-store, then resume-load: the firmware's resume (patch 11): random play, a save at
 //                               once (G_SaveGameNow, patch 10) to slot 99, then a fresh start with -loadgame 99, as
 //                               the next boot does, must be in that game: the same player and level time
+//   smoke_test <iwad> maps      every map in the IWAD, 10 s each at the hardest skill with random input
+//   smoke_test <iwad> demo <lump>  demo mode, as -playdemo: the demo to its end marker, then PrBoom's own exit
+//                               (I_SafeExit(0)); for a vanilla (1.9) demo, exactly as many tics as the lump holds
 // Fails on any sanitizer report, engine error (I_Error) or check below.
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +17,8 @@
 #include <d_event.h>
 #include <g_game.h>
 #include <p_mobj.h>
+#include <w_wad.h>
+#include <unistd.h>
 
 #include "pc_platform.h"
 
@@ -144,6 +149,53 @@ static void play(int tic)
         release_keys();
 }
 
+// Every map: ExMy or MAPxx, those the IWAD has
+static int next_map(int *episode, int *map)
+{
+    char name[9];
+    while (++*map <= (gamemode == commercial ? 32 : 9) || (gamemode != commercial && ++*episode <= 4 && (*map = 1)))
+    {
+        if (gamemode == commercial)
+            snprintf(name, sizeof(name), "MAP%02d", *map);
+        else
+            snprintf(name, sizeof(name), "E%dM%d", *episode, *map);
+        if (W_CheckNumForName(name) >= 0)
+            return 1;
+    }
+    return 0;
+}
+
+static void all_maps(int tic)
+{
+    static int episode = 1, map, count, start;
+    int t = tic - start;
+    if (tic < TICRATE)
+        return;
+    if (tic == TICRATE || t == SECONDS(10))
+    {
+        release_keys();
+        if (!next_map(&episode, &map))
+        {
+            fprintf(stderr, "maps: %d maps, %d frames (%d with a picture)\n", count, frames, colourful);
+            CHECK(count >= (gamemode == commercial ? 32 : 36) && colourful > frames * 9 / 10);
+            exit(0);
+        }
+        G_DeferedInitNew(sk_hard, episode, map);
+        start = tic;
+        count++;
+        return;
+    }
+    if (t == 2)
+        CHECK(gamestate == GS_LEVEL && gamemap == map && gameepisode == episode);
+    if (t % 15 == 0)
+        for (int k = 0; k < NUM_KEYS; k++)
+        {
+            int down = rand() % 3 == 0;
+            if (down != held[k])
+                pc_key(*keys[k], held[k] = down);
+        }
+}
+
 // The resume test's state, carried from resume-store to resume-load in a file
 #define RESUME_STATE "resume-state.txt"
 static struct { int x, y, angle, health, ammo, leveltime, map, episode; } state;
@@ -199,11 +251,51 @@ static void resume_load(int tic)
     exit(0);
 }
 
+// Demo mode: counts the tics played; checked at exit (PrBoom exits by itself at the demo's end marker)
+static const char *demo_name;
+static int demo_tics;
+
+static void demo(int tic)
+{
+    demo_tics += demoplayback;
+    CHECK(tic < SECONDS(60 * 60));
+}
+
+static void demo_done(void) // atexit: _exit on failure, exit() mustn't be called again
+{
+    int lump = W_CheckNumForName(demo_name); // not W_GetNumForName: its I_Error would exit again, from atexit
+    if (lump < 0)
+        _exit(1); // PrBoom has reported it (I_Error)
+    int length = W_LumpLength(lump), expected = -1;
+    const byte *header = W_CacheLumpNum(lump);
+    if (header[0] <= 109) // vanilla: 13-byte header, players 9-12, 4 bytes per player per tic, end marker
+    {
+        int players = header[9] + header[10] + header[11] + header[12];
+        expected = players ? (length - 14) / (4 * players) : -1;
+    }
+    fprintf(stderr, "demo %s: %d tics played (%d in the lump), %d frames (%d with a picture)\n", demo_name, demo_tics,
+            expected, frames, colourful);
+    if (!demo_tics || (expected >= 0 && demo_tics != expected) || colourful <= frames * 9 / 10)
+    {
+        fprintf(stderr, "FAILED: demo %s\n", demo_name);
+        _exit(1);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 4 && !strcmp(argv[2], "demo"))
+    {
+        pc_frame = frame;
+        pc_tic = demo;
+        demo_name = argv[3];
+        atexit(demo_done);
+        const char *args[] = {"-iwad", argv[1], "-playdemo", argv[3]};
+        pc_run(4, args);
+    }
     if (argc != 3)
     {
-        fprintf(stderr, "usage: %s <iwad> attract|play|resume-store|resume-load\n", argv[0]);
+        fprintf(stderr, "usage: %s <iwad> attract|play|maps|resume-store|resume-load|demo <lump>\n", argv[0]);
         return 2;
     }
     srand(1);
@@ -212,6 +304,8 @@ int main(int argc, char **argv)
         pc_tic = attract;
     else if (!strcmp(argv[2], "play"))
         pc_tic = play;
+    else if (!strcmp(argv[2], "maps"))
+        pc_tic = all_maps;
     else if (!strcmp(argv[2], "resume-store"))
         pc_tic = resume_store;
     else if (!strcmp(argv[2], "resume-load"))

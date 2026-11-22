@@ -136,12 +136,15 @@ ESP32: structure layouts and pointer sizes as on the device. Both use Freedoom 0
 `tools/get_freedoom.sh` downloads into `wads/` (checked against its SHA-256).
 
 ```shell
-tools/smoke_test.sh    # ~1.5 minutes: ASan/UBSan, both IWADs, fails on any report
+tools/smoke_test.sh    # ~2 minutes: ASan/UBSan, both IWADs, fails on any report
+tools/smoke_test.sh wads/freedoom2.wad demo4    # demo mode: one demo (any IWAD's) to its end, sanitized
 tools/make_demo.sh     # -> demo.gif (needs Python with Pillow, and gifsicle)
 ```
 
 The smoke test plays each IWAD's attract loop until every demo has played to its end (11 and 5 minutes of game
-time), then 4 maps of each at the hardest skill with random input, saving at the start of each map and loading
+time; some of Freedoom's demos are 2- and 3-player co-op recordings), loads every map (36 and 32) for 10 s of
+random play, plays DEMO4 in demo mode (`-playdemo`, which Doom II's attract loop skips) checking it ran exactly
+the lump's tics, then 4 maps of each at the hardest skill with random input, saving at the start of each map and loading
 the save back later: the player's position, angle, health, ammo and the level time must come back. It also
 checks the firmware's resume: a game saved at once after random play, then a fresh start with `-loadgame` (as
 the next boot) must be in that game. The device side (timers, backlight, battery, deep sleep, the resume

@@ -15,7 +15,8 @@ git submodule update --init
 tools/build.sh                        # -> build/byteboi-doom.bin (whole flash image, write at 0x0)
 esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
 idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
-tools/smoke_test.sh                   # PC, ASan/UBSan, ~1.5 min: attract loop + play/save/load, both Freedoom IWADs
+tools/smoke_test.sh                   # PC, ASan/UBSan, ~2 min: attract, play/save/load, all maps, resume, demo; both IWADs
+tools/smoke_test.sh <iwad> <demo>     # demo mode only: -playdemo that lump to its end (vanilla: exact tic count)
 tools/make_demo.sh                    # PC: regenerates demo.gif (Pillow, gifsicle)
 web/build.sh <out dir> build/byteboi-doom.bin <version>   # browser installer site (CI does this on v* tags)
 ```
@@ -57,6 +58,10 @@ symbols/strings for what a change is meant to do.
   Virtual clock: `I_StartTic` moves it to the next tic once per `gametic` (`D_Display`'s `D_BuildNewTiccmds` calls
   it a second time per pass), `I_uSleep` advances it (wipes wait on `I_GetTime`); hooks `pc_frame`/`pc_tic`,
   input via `pc_key` (`D_PostEvent`). Built `-m32` like the ESP32 (on 64-bit, `rcolumn_t` and friends misalign).
+  Also `-std=gnu17` (C23 breaks PrBoom's `void (*)()` thinkers) and `-DRETRO_GO=1` like the firmware: PrBoom's
+  logging, `I_Error` (-> `rg_system_panic`: stderr, exit 1) and `.zip` loading go through retro-go, here the shim;
+  without it `I_Error` printed to the discarded stdout and aborted. `-timedemo` ends in `I_Error` by design (its
+  timing line), so demo mode is `-playdemo`, which exits with `I_SafeExit(0)` at the end marker.
   The engine logs with plain `vprintf` to stdout; tools report on stderr. Sanitizer findings that are real bugs
   become patches (05-09); idioms touching valid memory get per-file exemptions in `smoke_test.sh`, with reasons.
 - Power (patch 11, `prboom-go/main/main.c`, after CGB-Bit/Anarch-Bit): `power_tick()` runs in every `I_StartTic`

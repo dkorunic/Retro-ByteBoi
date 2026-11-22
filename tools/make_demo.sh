@@ -12,7 +12,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 sh "$ROOT/tools/patch_retro_go.sh" "$TMP/rg"
 E="$TMP/rg/prboom-go/components/prboom"
-CFLAGS="-m32 -O2 -w -fwrapv -DHAVE_CONFIG_H -I$ROOT/tools/pc_shim -I$ROOT/tools -I$E"
+CFLAGS="-m32 -std=gnu17 -O2 -w -fwrapv -DHAVE_CONFIG_H -DRETRO_GO=1 -I$ROOT/tools/pc_shim -I$ROOT/tools -I$E"
 mkdir -p "$TMP/obj"
 for f in "$E"/*.c; do
 	[ "$(basename "$f")" = d_server.c ] && continue # PrBoom's standalone network server, with its own main()
