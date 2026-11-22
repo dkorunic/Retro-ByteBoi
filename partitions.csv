@@ -1,0 +1,5 @@
+# Standalone firmware, 4 MB flash: Doom is the only app. WADs and saves live on the SD card.
+# Name,    Type, SubType, Offset,  Size
+nvs,       data, nvs,     0x9000,  0x6000,
+phy_init,  data, phy,     0xf000,  0x1000,
+prboom-go, app,  factory, 0x10000, 0x3F0000,

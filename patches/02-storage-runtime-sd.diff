@@ -1,0 +1,91 @@
+ByteBoi-Doom: a target may define both RG_STORAGE_SDSPI_HOST and RG_STORAGE_SDMMC_HOST and choose at run time with
+RG_STORAGE_USE_SDMMC() (ByteBoi 2.0 has the SD card on SPI, 2.6 on SDMMC). The host driver's own transaction
+function is kept from its default config instead of a compile-time macro. Targets with one interface are unchanged.
+
+--- a/components/retro-go/rg_storage.c
++++ b/components/retro-go/rg_storage.c
+@@ -9,10 +9,17 @@
+ 
+ #if defined(RG_STORAGE_SDSPI_HOST)
+ #include <driver/sdspi_host.h>
+-#define SDCARD_DO_TRANSACTION sdspi_host_do_transaction
+-#elif defined(RG_STORAGE_SDMMC_HOST)
++#endif
++#if defined(RG_STORAGE_SDMMC_HOST)
+ #include <driver/sdmmc_host.h>
+-#define SDCARD_DO_TRANSACTION sdmmc_host_do_transaction
++#endif
++// A target with both may choose at run time, e.g. between board revisions
++#ifndef RG_STORAGE_USE_SDMMC
++#if defined(RG_STORAGE_SDMMC_HOST) && !defined(RG_STORAGE_SDSPI_HOST)
++#define RG_STORAGE_USE_SDMMC() 1
++#else
++#define RG_STORAGE_USE_SDMMC() 0
++#endif
+ #endif
+ 
+ #ifdef ESP_PLATFORM
+@@ -48,11 +55,13 @@
+     }
+ 
+ #if defined(RG_STORAGE_SDSPI_HOST) || defined(RG_STORAGE_SDMMC_HOST)
++static esp_err_t (*sdcard_host_transaction)(int slot, sdmmc_command_t *cmdinfo); // the host driver's own
++
+ static esp_err_t sdcard_do_transaction(int slot, sdmmc_command_t *cmdinfo)
+ {
+     rg_system_set_indicator(RG_INDICATOR_ACTIVITY_DISK, 1);
+ 
+-    esp_err_t ret = SDCARD_DO_TRANSACTION(slot, cmdinfo);
++    esp_err_t ret = sdcard_host_transaction(slot, cmdinfo);
+     if (ret == ESP_ERR_NO_MEM)
+     {
+         // free some memory and try again?
+@@ -68,6 +77,9 @@
+     RG_ASSERT(!disk_mounted, "Storage already initialized!");
+     int error_code = -1;
+ 
++#if defined(RG_STORAGE_SDSPI_HOST) || defined(RG_STORAGE_SDMMC_HOST)
++    if (!RG_STORAGE_USE_SDMMC())
++    {
+ #if defined(RG_STORAGE_SDSPI_HOST)
+ 
+     RG_LOGI("Looking for SD Card using SDSPI...");
+@@ -87,6 +99,7 @@
+     sdmmc_host_t host_config = SDSPI_HOST_DEFAULT();
+     host_config.slot = RG_STORAGE_SDSPI_HOST;
+     host_config.max_freq_khz = RG_STORAGE_SDSPI_SPEED;
++    sdcard_host_transaction = host_config.do_transaction;
+     host_config.do_transaction = &sdcard_do_transaction;
+ 
+     sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
+@@ -115,8 +128,11 @@
+         err = esp_vfs_fat_sdspi_mount(RG_STORAGE_ROOT, &host_config, &slot_config, &mount_config, &card_handle);
+     }
+     error_code = (int)err;
+-
+-#elif defined(RG_STORAGE_SDMMC_HOST)
++#endif
++    }
++    else
++    {
++#if defined(RG_STORAGE_SDMMC_HOST)
+ 
+     RG_LOGI("Looking for SD Card using SDMMC...");
+ 
+@@ -124,6 +140,7 @@
+     host_config.flags = SDMMC_HOST_FLAG_1BIT;
+     host_config.slot = RG_STORAGE_SDMMC_HOST;
+     host_config.max_freq_khz = RG_STORAGE_SDMMC_SPEED;
++    sdcard_host_transaction = host_config.do_transaction;
+     host_config.do_transaction = &sdcard_do_transaction;
+ 
+     sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
+@@ -150,6 +167,8 @@
+         err = esp_vfs_fat_sdmmc_mount(RG_STORAGE_ROOT, &host_config, &slot_config, &mount_config, &card_handle);
+     }
+     error_code = (int)err;
++#endif
++    }
+ 
+ #elif defined(RG_STORAGE_USBOTG_HOST)
+ 

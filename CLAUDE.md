@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+ByteBoi-Doom: standalone ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess
+ByteBoi 2.x, revisions 2.0 and 2.6, from one image. WADs and savegames are on the SD card. README.md covers
+flashing, the SD layout and controls. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
+(ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
+
+## Commands
+
+```shell
+git submodule update --init
+. ~/esp/esp-idf/export.sh             # ESP-IDF v5.4.1 builds it; retro-go supports 4.4-5.3 officially
+tools/build.sh                        # -> build/byteboi-doom.bin (whole flash image, write at 0x0)
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
+idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
+tools/smoke_test.sh                   # PC, ASan/UBSan, ~1.5 min: attract loop + play/save/load, both Freedoom IWADs
+tools/make_demo.sh                    # PC: regenerates demo.gif (Pillow, gifsicle)
+```
+
+The smoke test covers the engine and patches, not the device side (display, buttons, SD, audio): a build that
+succeeds doesn't show the target settings took effect: check `build/retro-go/prboom-go/sdkconfig` and the ELF's
+symbols/strings for what a change is meant to do.
+
+## Architecture
+
+- `retro-go/` is a git submodule (ducalex/retro-go, pinned), never edited in place. `tools/build.sh` rsyncs it to
+  `build/retro-go/` (unchanged files keep their times: incremental rebuilds), copies `target/byteboi-2/` into its
+  `components/retro-go/targets/`, applies `patches/*.diff` in name order with `patch -F0`, runs
+  `rg_tool.py --target byteboi-2 --no-networking build prboom-go` (app only), `idf.py bootloader`, and merges
+  bootloader (0x1000) + `partitions.csv` (0x8000) + app (0x10000) with esptool. A patch is made against the
+  submodule's files; keep the file's line endings (`prboom-go/main/main.c` is CRLF; edit with `newline=''`).
+- `target/byteboi-2/config.h`: retro-go's target macros (`RG_*`). Retro-go configures pins at compile time; the
+  two revisions differ in the SD interface (2.0: SPI on SPI3, CS GPIO2; 2.6: SDMMC slot 1, 1-bit, fixed pins
+  14/15/2) and the shift register's clock/load pins (2.0: 15/0; 2.6: 22/19). `byteboi_revision()` reads the
+  revision CircuitMess burns into eFuse BLK3 word 0, bits 0-6 (as CircuitOS `HWRevision::get()`; 1 = v2.0,
+  2 = v2.6), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
+  `RG_STORAGE_USE_SDMMC()` picks the SD path (patch 02).
+- `target/byteboi-2/sdkconfig`: the only `SDKCONFIG_DEFAULTS` (from retro-go's byteboi-rev1). ESP-IDF reads it
+  only when it creates the app's `sdkconfig`, so `tools/build.sh` deletes that when the target's is newer;
+  check `build/retro-go/prboom-go/sdkconfig` after changing it. PSRAM at 80 MHz (flash at 80 MHz too): the
+  ByteBoi's external Lyontek LY68L6400 is 64 Mbit, which needs no SPI host at 80 MHz (a 32 Mbit chip would,
+  and v2.0 needs both hosts: LCD on SPI2, SD on SPI3); `SPIRAM_OCCUPY_NO_HOST` makes a 32 Mbit chip abort at
+  boot instead. Cache workaround on (chip revision unknown). Our own bootloader (`CONFIG_APP_BUILD_BOOTLOADER=y`).
+- Performance: patch 04 moves PrBoom's renderer hot functions (point-filtered column/span drawers, planes, segs,
+  BSP, all of `r_things.o`; ~17 KB) to IRAM with an ESP-IDF linker fragment: each ESP32 core's cache serves both
+  flash code and PSRAM data, and Doom's textures and zone heap are in PSRAM. Fragments can't name compiler clones
+  (`R_DrawVisSprite$isra$0`), hence the whole object. Check placement with `xtensa-esp32-elf-nm` (IRAM is
+  0x4008xxxx-0x4009xxxx). retro-go already builds PrBoom with `-O2` (its component's options) and the rest `-Os`;
+  keep it so. Not measured on the device yet.
+- Standalone: `RG_APP_LAUNCHER` is "prboom-go", the only app partition (factory, no otadata), so retro-go's
+  "quit" restarts into Doom's WAD picker (patch 03; normally retro-go's launcher passes the file).
+- PC tools: `tools/pc_platform.c` is PrBoom's `I_*` layer mirroring `prboom-go/main/main.c` (320x240, palette via
+  `V_BuildPalette`, SFX channels, MUS->MIDI->OPL), with `tools/pc_shim/rg_system.h` standing in for retro-go.
+  Virtual clock: `I_StartTic` moves it to the next tic once per `gametic` (`D_Display`'s `D_BuildNewTiccmds` calls
+  it a second time per pass), `I_uSleep` advances it (wipes wait on `I_GetTime`); hooks `pc_frame`/`pc_tic`,
+  input via `pc_key` (`D_PostEvent`). Built `-m32` like the ESP32 (on 64-bit, `rcolumn_t` and friends misalign).
+  The engine logs with plain `vprintf` to stdout; tools report on stderr. Sanitizer findings that are real bugs
+  become patches (05-09); idioms touching valid memory get per-file exemptions in `smoke_test.sh`, with reasons.
+- Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
+  retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
+  key only replaces exactly its source keys, hence use on C rather than on a combination.
+
+Hardware (ByteBoi 2.x, from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, DIO) with
+an external Lyontek LY68L6400 PSRAM (64 Mbit, ESP32 maps 4 MB of it; CS GPIO16, CLK GPIO17), ST7789 320x240
+(portrait panel in landscape) on SPI2 (SCK 26, MOSI 33, DC 21, RST 27, no CS), backlight GPIO18 active low,
+74HC165 buttons (data GPIO4), DAC speaker GPIO25 with amplifier shutdown GPIO13 (high = off), battery GPIO36 via
+a 4:1 divider (3650-4100 mV = 0-100%). The CircuitMess library draws its games at 160x120 doubled; the panel
+itself is 320x240.
+
+## Conventions
+
+- GPL v2 (retro-go, PrBoom). WADs are never committed: `wads/` (git-ignored) holds Freedoom 0.13.0 for testing
+  (freedoom1.wad, freedoom2.wad; BSD licence; SHA-256 checked against the release's CHECKSUM).

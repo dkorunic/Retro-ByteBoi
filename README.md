@@ -1,0 +1,118 @@
+# Doom for CircuitMess ByteBoi
+
+Standalone firmware that runs Doom, Doom II and other Doom WADs on a CircuitMess ByteBoi 2.x (hardware
+revisions 2.0 and 2.6), with the WAD files on the SD card. It is [retro-go](https://github.com/ducalex/retro-go)'s
+Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 picture, sound effects and music
+(OPL emulation) on the ByteBoi's speaker, savegames on the SD card.
+
+![Freedoom: Phase 2 on the ByteBoi's 320x240 screen](demo.gif)
+
+*The firmware's engine and screen setup, run on a PC (`tools/make_demo.sh`) on Freedoom: Phase 2.*
+
+**Status: not yet tested on a ByteBoi.** The engine, with the firmware's patches, passes a smoke test on a PC
+(below). The first runs on the device will tell whether the display orientation and colours,
+the buttons, the SD card on each revision and the speaker are configured right; see "First test" below.
+
+## Before flashing: back up the stock firmware
+
+This replaces the ByteBoi's launcher and its games. Save the whole flash first, so you can go back:
+
+```shell
+esptool.py --chip esp32 -p /dev/ttyUSB0 read_flash 0 0x400000 byteboi-stock.bin    # back up (4 MB)
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-stock.bin          # restore later
+```
+
+## Flash
+
+```shell
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
+```
+
+The port is `COMx` on Windows and `/dev/cu.usbserial-...` (or `/dev/cu.wchusbserial...`) on macOS.
+
+## SD card
+
+FAT32. Put the WAD files in `roms/doom/` (create the folders):
+
+```
+roms/doom/DOOM.WAD        Doom (registered or Ultimate; DOOM1.WAD shareware also works)
+roms/doom/DOOM2.WAD       Doom II
+roms/doom/...             TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .zip)
+```
+
+At power-on a file picker lists them; picking a PWAD then asks for its IWAD. Savegames go to
+`retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
+
+## Controls
+
+| ByteBoi | Doom |
+|---|---|
+| D-pad | move, turn; menu navigation |
+| A | fire; confirm in menus |
+| B (hold) | run; with left/right: strafe; back in menus |
+| C | use (doors, switches) |
+| C + A | next weapon |
+| C + B | Doom menu (new game, save, load, options); held: retro-go menu (quit to the WAD picker, ...) |
+| C + Up | retro-go options (volume, brightness, gamma boost) |
+
+C is "use", the most frequent action after firing, so it works while walking; the rarer actions are combinations
+with it (pressing C first just "uses" briefly).
+
+## First test
+
+Connect `idf.py monitor` (or any serial terminal at 115200) to see retro-go's log. Things that may need adjusting
+in `target/byteboi-2/config.h`, then `tools/build.sh` again:
+
+- Picture rotated or mirrored: `RG_SCREEN_ROTATION` (try 0-7); red and blue swapped: `RG_SCREEN_RGB_BGR`.
+- Wrong or no buttons: the shift-register bit mapping in `RG_GAMEPAD_SERIAL_MAP`.
+- No SD card: the revision is read from eFuse (`byteboi_revision()`: 1 = v2.0 on SPI, 2 = v2.6 on SDMMC).
+- No sound: the amplifier enable polarity, `RG_GPIO_SND_AMP_ENABLE_INVERT`.
+
+## Build
+
+Needs ESP-IDF 5.x (built with v5.4.1; retro-go supports 4.4-5.3 officially), `patch` and `rsync`.
+
+```shell
+git clone --recursive <this repo>     # or: git submodule update --init
+. ~/esp/esp-idf/export.sh
+tools/build.sh                        # -> build/byteboi-doom.bin, the whole flash image
+```
+
+- `retro-go/`: git submodule, left untouched. `tools/build.sh` copies it to `build/retro-go/`, adds the
+  `target/byteboi-2` target and applies `patches/*.diff` in order without fuzz (a patch that no longer fits
+  fails the build), then builds `prboom-go` and a bootloader with retro-go's `rg_tool.py` and merges them
+  with `partitions.csv`.
+- `target/byteboi-2/`: the retro-go target (pins and settings from CircuitMess's ByteBoi-Library).
+- `patches/`, each with a header that says why:
+  - 01-04: the target's registration, run-time choice of SD interface (SPI or SDMMC), a WAD picker for
+    standalone firmware (retro-go's Doom normally gets the file from retro-go's launcher), and the renderer's
+    hot functions in internal RAM.
+  - 05-09: engine bugs the PC smoke test found, all bad reads: patch headers read misaligned
+    from the embedded `prboom.wad`, a flag defined as 1 byte but read as 4, the sky and wall renderers reading
+    past their trig tables, the status bar's ammo colour reading past `maxammo` with the fist or chainsaw.
+
+PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
+per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
+
+## Testing on a PC
+
+The firmware's PrBoom sources (the same patched tree) also build for Linux with `tools/pc_platform.c`, a
+platform layer like retro-go's `prboom-go/main/main.c` without display, audio device or real clock: time is
+virtual, so runs are the same every time and as fast as the PC allows. 32-bit (`-m32`, needs gcc-multilib), as the
+ESP32: structure layouts and pointer sizes as on the device. Both use Freedoom 0.13.0, which
+`tools/get_freedoom.sh` downloads into `wads/` (checked against its SHA-256).
+
+```shell
+tools/smoke_test.sh    # ~1.5 minutes: ASan/UBSan, both IWADs, fails on any report
+tools/make_demo.sh     # -> demo.gif (needs Python with Pillow, and gifsicle)
+```
+
+The smoke test plays each IWAD's attract loop until every demo has played to its end (11 and 5 minutes of game
+time), then 4 maps of each at the hardest skill with random input, saving at the start of each map and loading
+the save back later: the player's position, angle, health, ammo and the level time must come back. A few
+PrBoom idioms that touch valid memory are exempted per file in `tools/smoke_test.sh`, with the reasons.
+
+## License
+
+GPL v2 ([LICENSE](LICENSE)), as retro-go and PrBoom. Doom and Doom II WADs are not included: use your own
+copies (or [Freedoom](https://freedoom.github.io/)).

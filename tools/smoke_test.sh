@@ -1,0 +1,43 @@
+#!/bin/sh
+# Builds PrBoom from the patched retro-go tree (tools/patch_retro_go.sh) with the PC platform layer
+# (tools/pc_platform.c) under ASan/UBSan and runs tools/smoke_test.c on Freedoom (tools/get_freedoom.sh): the attract
+# mode (title screens, demos), scripted play on several maps with a save and load, both IWADs. 32-bit (-m32), as the
+# ESP32: pointer sizes and structure layouts as on the device. A few minutes. Runs in CI.
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+sh "$ROOT/tools/get_freedoom.sh"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+sh "$ROOT/tools/patch_retro_go.sh" "$TMP/rg"
+E="$TMP/rg/prboom-go/components/prboom"
+
+# -fwrapv: Doom's fixed-point maths relies on signed overflow wrapping. Per file, checks for idioms that are
+# deliberate (the memory they touch is valid; ASan still checks it):
+#   dbopl.c (null): DOSBox's OPL emulator computes member offsets through a null Chip pointer (an offsetof idiom)
+#   z_zone.c (pointer-overflow): the zone allocator steps back from a pointer to its header before the NULL check
+#   r_plane.c (bounds): visplanes read top[minx-1] and top[maxx+1], the pad fields around the array (killough)
+SAN="-fsanitize=address,undefined -fno-sanitize=signed-integer-overflow -fno-sanitize-recover=all"
+CFLAGS="-m32 -O1 -g -w -fwrapv -DHAVE_CONFIG_H $SAN -I$ROOT/tools/pc_shim -I$ROOT/tools -I$E"
+mkdir -p "$TMP/obj"
+for f in "$E"/*.c; do
+	n=$(basename "$f" .c)
+	case $n in
+		d_server) continue ;; # PrBoom's standalone network server, with its own main()
+		dbopl) X=-fno-sanitize=null ;;
+		z_zone) X=-fno-sanitize=pointer-overflow ;;
+		r_plane) X=-fno-sanitize=bounds ;;
+		*) X= ;;
+	esac
+	gcc $CFLAGS $X -c "$f" -o "$TMP/obj/$n.o" &
+done
+wait
+gcc $CFLAGS "$TMP"/obj/*.o "$ROOT/tools/pc_platform.c" "$ROOT/tools/smoke_test.c" -lm -o "$TMP/smoke"
+
+cd "$TMP" # PrBoom writes its config and savegames to the working directory
+export UBSAN_OPTIONS=print_stacktrace=1 ASAN_OPTIONS=detect_leaks=0 # the engine frees little before exiting
+for wad in freedoom1 freedoom2; do
+	# stdout is the engine's log; results and sanitizer reports go to stderr
+	"$TMP/smoke" "$ROOT/wads/$wad.wad" attract >/dev/null
+	"$TMP/smoke" "$ROOT/wads/$wad.wad" play >/dev/null
+done
+echo "smoke test passed"

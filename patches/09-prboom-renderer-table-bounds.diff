@@ -1,0 +1,39 @@
+ByteBoi-Doom: two out-of-bounds trig table reads in the wall renderer (UBSan in the PC tools):
+- R_ScaleFromGlobalAngle held its angles in ints (linuxdoom: angle_t), so an angle of 180 degrees or more was
+  negative and >> ANGLETOFINESHIFT gave a negative finesine index, up to 16 KB before the table. Unsigned as in
+  linuxdoom: the same result for the angles that were in range.
+- The texture column of a wall seen at a grazing angle indexes finetangent (4096 entries, -90..90 degrees) up to
+  8191: vanilla Doom read on into finesine, defined after it there, but PrBoom defines finetangent last, so this
+  read whatever follows it. The tangent repeats every 180 degrees: the index masked to the table is the exact value.
+
+--- a/prboom-go/components/prboom/r_segs.c
++++ b/prboom-go/components/prboom/r_segs.c
+@@ -103,8 +103,8 @@
+ 
+ static fixed_t R_ScaleFromGlobalAngle(angle_t visangle)
+ {
+-  int     anglea = ANG90 + (visangle-viewangle);
+-  int     angleb = ANG90 + (visangle-rw_normalangle);
++  angle_t anglea = ANG90 + (visangle-viewangle);
++  angle_t angleb = ANG90 + (visangle-rw_normalangle);
+   int     den = FixedMul(rw_distance, finesine[anglea>>ANGLETOFINESHIFT]);
+ // proff 11/06/98: Changed for high-res
+   fixed_t num = FixedMul(projectiony, finesine[angleb>>ANGLETOFINESHIFT]);
+@@ -192,7 +192,7 @@
+       {
+         // calculate texture offset - POPE
+         angle = (ds->rw_centerangle + xtoviewangle[dcvars.x]) >> ANGLETOFINESHIFT;
+-        dcvars.texu = ds->rw_offset - FixedMul(finetangent[angle], ds->rw_distance);
++        dcvars.texu = ds->rw_offset - FixedMul(finetangent[angle & (FINEANGLES/2-1)], ds->rw_distance);
+         if (drawvars.filterwall == RDRAW_FILTER_LINEAR)
+           dcvars.texu -= (FRACUNIT>>1);
+ 
+@@ -329,7 +329,7 @@
+           // calculate texture offset
+           angle_t angle =(rw_centerangle+xtoviewangle[rw_x])>>ANGLETOFINESHIFT;
+ 
+-          texturecolumn = rw_offset-FixedMul(finetangent[angle],rw_distance);
++          texturecolumn = rw_offset-FixedMul(finetangent[angle & (FINEANGLES/2-1)],rw_distance);
+           if (drawvars.filterwall == RDRAW_FILTER_LINEAR)
+             texturecolumn -= (FRACUNIT>>1);
+           dcvars.texu = texturecolumn; // for filtering -- POPE

@@ -1,0 +1,23 @@
+ByteBoi-Doom: the status bar colours the ready weapon's ammo count by how full it is, indexing
+plyr->maxammo[weaponinfo[...].ammo] also for the fist and chainsaw, whose ammo is am_noammo (5): past the 4-entry
+array, into the next player_t fields (UBSan in the PC tools: index 5 out of bounds in ST_drawWidgets). The count
+isn't shown for them; their maximum is taken as 0.
+
+--- a/prboom-go/components/prboom/st_stuff.c
++++ b/prboom-go/components/prboom/st_stuff.c
+@@ -764,11 +764,12 @@
+   st_fragson = deathmatch && st_statusbaron;
+ 
+   //jff 2/16/98 make color of ammo depend on amount
+-  if (*w_ready.num*100 < ammo_red*plyr->maxammo[weaponinfo[w_ready.data].ammo])
++  ammotype_t ammo = weaponinfo[w_ready.data].ammo;
++  int maxammo = ammo < NUMAMMO ? plyr->maxammo[ammo] : 0; // am_noammo: fist, chainsaw
++  if (*w_ready.num*100 < ammo_red*maxammo)
+     STlib_updateNum(&w_ready, CR_RED, refresh);
+   else
+-    if (*w_ready.num*100 <
+-        ammo_yellow*plyr->maxammo[weaponinfo[w_ready.data].ammo])
++    if (*w_ready.num*100 < ammo_yellow*maxammo)
+       STlib_updateNum(&w_ready, CR_GOLD, refresh);
+     else
+       STlib_updateNum(&w_ready, CR_GREEN, refresh);
