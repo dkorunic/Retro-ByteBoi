@@ -1,0 +1,14 @@
+ByteBoi-Doom: I_StartSound picks a free channel or else steals the one with the oldest starttic, but never set
+starttic: all stayed 0, so with all 8 channels busy it always stole channel 0, cutting off whatever started last
+there instead of the oldest sound. Set as linuxdoom's and tools/pc_platform.c's mixers do.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -401,6 +401,7 @@
+     chan->sfx = sfx[sfxid];
+     chan->factor = (float)chan->sfx->samplerate / snd_samplerate;
+     chan->pos = 0;
++    chan->starttic = gametic; // ByteBoi-Doom: for stealing the oldest channel
+ 
+     return slot;
+ }

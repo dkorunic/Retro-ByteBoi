@@ -215,7 +215,7 @@ ByteBoi-Doom: power management, resume and a load figure, as in CGB-Bit and Anar
      if (event == RG_EVENT_SHUTDOWN)
      {
 +        // ByteBoi-Doom: silence first, then free: the sound task mixes from sound lumps in the zone heap, and power_off
-+        // now comes here every 2 idle minutes. 50 ms: longer than a mix of one buffer (a tic).
++        // now comes here at every auto-sleep. 50 ms: longer than a mix of one buffer (a tic).
 +        rg_audio_set_mute(true);
 +        musicPlaying = false;
 +        for (int i = 0; i < NUM_MIX_CHANNELS; i++)
