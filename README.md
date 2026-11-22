@@ -183,6 +183,19 @@ gh api -X POST repos/dkorunic/ByteBoi-Doom/environments/github-pages/deployment-
 Dependabot keeps the SHA-pinned actions and the retro-go submodule current; a retro-go update that a patch no
 longer fits fails its pull request's CI.
 
+## Not supported
+
+- ByteBoi v1.0 and v1.1: the firmware says so and switches off (on a v1.0 the message only reaches the serial
+  log, its display being wired differently).
+- Multiplayer: the firmware is built without networking.
+- retro-go's save states ("Save state" in its menu says to use Doom's own menu instead). Doom's 8 save slots
+  work, and a game in progress resumes after an auto-sleep or an empty battery.
+- Resuming after the power switch: it cuts power at once, so the game in progress isn't saved. Save in Doom first,
+  or let it auto-sleep.
+- Auto-sleep while retro-go's menus or the WAD picker are open: only idle time in Doom counts.
+- The battery warning and shutdown on an ESP32 without ADC calibration in eFuse (logged at boot): its reading
+  could be off by most of the battery's range. CircuitMess's factory test rejects such ByteBoi 2.x units.
+
 ## License
 
 GPL v2 ([LICENSE](LICENSE)), as retro-go and PrBoom. Doom and Doom II WADs are not included: use your own
