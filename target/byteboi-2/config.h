@@ -8,8 +8,10 @@
 
 #include <soc/efuse_reg.h>
 #include <soc/soc.h>
+// As CircuitOS HWRevision::get(): REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW), bits 0-6 of BLK3 word 0.
+// ByteBoi-Library's initVer: 1 = v2.0, 2 = v2.6, anything else v1.x (refused at boot, patch 17).
 static inline int byteboi_revision(void) { return REG_READ(EFUSE_BLK3_RDATA0_REG) & 0x7F; }
-#define BYTEBOI_REV_2_6 (byteboi_revision() >= 2)
+#define BYTEBOI_REV_2_6 (byteboi_revision() == 2)
 
 // Standalone firmware: Doom is the only app, so "exit" restarts it (back to its WAD picker)
 #define RG_APP_LAUNCHER             "prboom-go"

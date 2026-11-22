@@ -1,0 +1,23 @@
+ByteBoi-Doom: refuse ByteBoi v1.x. The hardware revision in eFuse (byteboi_revision(), as CircuitOS
+HWRevision::get()) is 1 on v2.0 and 2 on v2.6; anything else is a v1.x to ByteBoi-Library, with other pins, an I/O
+expander and another display on v1.0, and other battery maths. Right after retro-go's init, before the battery,
+resume or WAD picker: the reason on screen for 10 s (v1.1 has v2.0's display, v1.0 shows nothing, the serial log
+has it too), then power-off.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -711,6 +711,14 @@
+     gpio_hold_dis(RG_GPIO_SND_AMP_ENABLE);
+     gpio_deep_sleep_hold_dis();
+     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
++    if (byteboi_revision() != 1 && byteboi_revision() != 2) // 2.0 and 2.6 only, as ByteBoi-Library's initVer
++    {
++        RG_LOGE("ByteBoi hardware revision %d: not supported\n", byteboi_revision());
++        rg_gui_draw_message("This ByteBoi (hardware revision %d) isn't supported:\nByteBoi-Doom runs on ByteBoi 2.0 and 2.6.",
++                            byteboi_revision());
++        rg_usleep(10000000);
++        power_off(NULL);
++    }
+     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
+     battery_trusted = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
+                       esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK;

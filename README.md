@@ -1,12 +1,14 @@
 # Doom for CircuitMess ByteBoi
 
 Standalone firmware that runs Doom, Doom II and other Doom WADs on a CircuitMess ByteBoi 2.x (hardware
-revisions 2.0 and 2.6), with the WAD files on the SD card. It is [retro-go](https://github.com/ducalex/retro-go)'s
+revisions 2.0 and 2.6), with the WAD files on the SD card. ByteBoi v1.0 and v1.1 aren't supported (other pins,
+display and battery circuit): on one, the firmware says so and switches off. It is [retro-go](https://github.com/ducalex/retro-go)'s
 Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 picture, sound effects and music
 (OPL emulation) on the ByteBoi's speaker, savegames on the SD card.
 
-- **Auto-sleep**: after 2 minutes without input (the screen dims 10 s before) the ByteBoi powers off as its stock
-  firmware does: switch it off and on to start again.
+- **Auto-sleep**: after 5 minutes without input (the screen dims 10 s before) the ByteBoi powers off as its stock
+  firmware does: switch it off and on to start again. Off, 1, 5, 15 or 30 minutes in retro-go's options (C + Up),
+  "Auto sleep"; Off leaves it running, e.g. the title screen's demos.
 - **Battery**: below 15% a red battery blinks in the top-right corner; when it's empty the ByteBoi says so and
   powers off (at boot too). Neither while charging.
 - **Resume**: a game in progress when it auto-sleeps or the battery runs out is saved and resumes at the next
@@ -23,6 +25,8 @@ Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 pic
 the buttons, the SD card on each revision and the speaker are configured right; see "First test" below.
 
 ## Before flashing: back up the stock firmware
+
+Check it's a ByteBoi 2.0 or 2.6 (CircuitMess's stock firmware works on all; this one doesn't start on a v1.x).
 
 This replaces the ByteBoi's launcher and its games. Save the whole flash first, so you can go back:
 
@@ -131,6 +135,8 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
     next tic is counted as waiting in `BUSY`.
   - 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
     `<name>.bak` until the new one is in place, and put back from it when needed.
+  - 17: the hardware revision in eFuse checked at boot: anything but 2.0 or 2.6 is refused with a message.
+  - 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.

@@ -36,8 +36,9 @@ symbols/strings for what a change is meant to do.
 - `target/byteboi-2/config.h`: retro-go's target macros (`RG_*`). Retro-go configures pins at compile time; the
   two revisions differ in the SD interface (2.0: SPI on SPI3, CS GPIO2; 2.6: SDMMC slot 1, 1-bit, fixed pins
   14/15/2) and the shift register's clock/load pins (2.0: 15/0; 2.6: 22/19). `byteboi_revision()` reads the
-  revision CircuitMess burns into eFuse BLK3 word 0, bits 0-6 (as CircuitOS `HWRevision::get()`; 1 = v2.0,
-  2 = v2.6), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
+  revision CircuitMess burns into eFuse BLK3 word 0, bits 0-6 (checked against CircuitOS `HWRevision::get()`:
+  `REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW)`, mask 0x7F shift 0; 1 = v2.0, 2 = v2.6, anything else
+  is v1.x to ByteBoi-Library and is refused at boot, patch 17), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
   `RG_STORAGE_USE_SDMMC()` picks the SD path (patch 02).
 - `target/byteboi-2/sdkconfig`: the only `SDKCONFIG_DEFAULTS` (from retro-go's byteboi-rev1). ESP-IDF reads it
   only when it creates the app's `sdkconfig`, so `tools/build.sh` deletes that when the target's is newer;
@@ -65,8 +66,9 @@ symbols/strings for what a change is meant to do.
   The engine logs with plain `vprintf` to stdout; tools report on stderr. Sanitizer findings that are real bugs
   become patches (05-09); idioms touching valid memory get per-file exemptions in `smoke_test.sh`, with reasons.
 - Power (patch 11, `prboom-go/main/main.c`, after CGB-Bit/Anarch-Bit): `power_tick()` runs in every `I_StartTic`
-  (not while retro-go's menus or the WAD picker block): 2 min idle -> `power_off()`, dimmed at 110 s by LEDC fades
-  on retro-go's backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value);
+  (not while retro-go's menus or the WAD picker block): idle for the "Auto sleep" setting (patch 18: Off/1/5/15/
+  30 min, default 5, `NS_APP` "AutoSleep") -> `power_off()`, dimmed 10 s before by LEDC fades on retro-go's
+  backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value);
   battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, high =
   charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
   ignored, and without eFuse ADC calibration (`battery_trusted`) battery handling is off: retro-go's 1100 mV
