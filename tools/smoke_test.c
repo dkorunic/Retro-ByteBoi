@@ -1,7 +1,8 @@
 // Runs PrBoom (the firmware's patched sources, tools/pc_platform.c) under ASan/UBSan; built and run by smoke_test.sh.
 //   smoke_test <iwad> attract   the title screens and demos, as when the ByteBoi is left alone: every demo, to its end
 //   smoke_test <iwad> play      4 maps at the hardest skill with random input; on each, a savegame stored at the
-//                               start and loaded back later must bring back the same player and level time
+//                               start and loaded back later must bring back the same player and level time, also
+//                               after a simulated power cut (patch 16): between its renames, or during its write
 //   smoke_test <iwad> resume-store, then resume-load: the firmware's resume (patch 11): random play, a save at
 //                               once (G_SaveGameNow, patch 10) to slot 99, then a fresh start with -loadgame 99, as
 //                               the next boot does, must be in that game: the same player and level time
@@ -19,6 +20,7 @@
 #include <p_mobj.h>
 #include <w_wad.h>
 #include <unistd.h>
+#include <limits.h>
 
 #include "pc_platform.h"
 
@@ -74,10 +76,19 @@ static void release_keys(void)
 
 static struct { int map, episode; } maps[4];
 static struct { fixed_t x, y; angle_t angle; int health, ammo, leveltime, map; } saved;
-static int map_index = -1, map_start, saved_count, loaded_count, moved_count;
+static int map_index = -1, map_start, saved_count, loaded_count, moved_count, written_at = -1;
 #define MAP_TICS SECONDS(45)
 #define SAVE_AT SECONDS(4)   // standing still since the map started: monsters still asleep
 #define LOAD_AT SECONDS(40)  // after random play, keys released a second before
+
+// Slot 0's savegame file name, with a suffix (patch 16's .tmp, .bak)
+static const char *save_file(char *path, size_t size, const char *suffix)
+{
+    char name[PATH_MAX + 1];
+    G_SaveGameName(name, sizeof(name), 0, false);
+    snprintf(path, size, "%s%s", name, suffix);
+    return path;
+}
 
 static void play(int tic)
 {
@@ -124,6 +135,19 @@ static void play(int tic)
         saved.leveltime = leveltime;
         saved.map = gamemap;
         saved_count++;
+        written_at = t + 1;
+    }
+    char file[PATH_MAX + 5], other[PATH_MAX + 5];
+    if (t == written_at) // written in the last tic: whole, no .tmp or .bak left (from map 2 on, it replaced one)
+        CHECK(access(save_file(file, sizeof(file), ""), F_OK) == 0 &&
+              access(save_file(file, sizeof(file), ".tmp"), F_OK) != 0 &&
+              access(save_file(file, sizeof(file), ".bak"), F_OK) != 0);
+    if (t == LOAD_AT - 1 && map_index == 1) // cut between M_WriteFile's renames: only <name>.bak is left
+        CHECK(rename(save_file(file, sizeof(file), ""), save_file(other, sizeof(other), ".bak")) == 0);
+    if (t == LOAD_AT - 1 && map_index == 2) // cut during a later write: a partial .tmp beside the save, never read
+    {
+        FILE *f = fopen(save_file(file, sizeof(file), ".tmp"), "wb");
+        CHECK(f && fputs("partial", f) >= 0 && fclose(f) == 0);
     }
     if (t == LOAD_AT)
         moved_count += p->mo->x != saved.x || p->mo->y != saved.y; // so the load has something to undo

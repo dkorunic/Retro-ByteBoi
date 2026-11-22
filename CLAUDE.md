@@ -82,6 +82,10 @@ symbols/strings for what a change is meant to do.
   real sleeps would need a finer FreeRTOS tick than retro-go's 100 Hz), `R:p+f` = frames shown per second (max 35).
 - Buffers in `app_main` and on the power-off path are static: `D_DoomMain` never returns, and the main task's
   8 KB stack is retro-go's minimum. Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap.
+- Power-safe saves (patch 16): `M_WriteFile` (only savegames use it) writes `<name>.tmp`, renames the old file to
+  `.bak`, the `.tmp` into place, removes the `.bak`: FatFs `f_rename` refuses an existing target, so no single
+  atomic replace. `M_RecoverFile` restores a `.bak` when `<name>` is missing; every reader calls it first
+  (`M_ReadFile`, `M_ReadSaveStrings`, main.c's resume check). The smoke test's play scenario simulates both cuts.
 - Partition table: the target sdkconfig points the build's size check at rg_tool.py's generated
   `../partitions.csv` (3 MB app), as retro-go's targets do; the real table is our `partitions.csv`.
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:

@@ -1,0 +1,119 @@
+ByteBoi-Doom: savegames survive a power cut while they're written (the ByteBoi's power switch cuts power at once).
+M_WriteFile overwrote the file in place: cut midway, the slot's previous save was gone too. Now it writes
+<name>.tmp, moves the old file to <name>.bak, renames the .tmp into place and removes the .bak (FatFs can't rename
+onto an existing file), so at every moment <name> or <name>.bak is a complete save. M_RecoverFile puts a .bak back
+when <name> is missing; the readers call it first: M_ReadFile (loading), M_ReadSaveStrings (the load and save
+menus) and main.c's resume. A .tmp left by a cut is never read and is replaced by the next save.
+
+--- a/prboom-go/components/prboom/m_misc.c
++++ b/prboom-go/components/prboom/m_misc.c
+@@ -40,6 +40,7 @@
+ #include <stdio.h>
+ #include <errno.h>
+ #include <unistd.h>
++#include <limits.h>
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ 
+@@ -76,23 +77,47 @@
+  * killough 9/98: rewritten to use stdio and to flash disk icon
+  */
+ 
++// ByteBoi-Doom: <name>.bak back in place when a power cut came between M_WriteFile's renames (<name> missing)
++void M_RecoverFile(char const *name)
++{
++  static char bak[PATH_MAX + 5]; // static: these run on the power-off path too, deep in the 8 KB main stack
++  snprintf(bak, sizeof(bak), "%s.bak", name);
++  if (access(name, F_OK) != 0 && access(bak, F_OK) == 0)
++    rename(bak, name);
++}
++
++// ByteBoi-Doom: written whole to <name>.tmp first, the old file kept as <name>.bak until the new one is in place
+ boolean M_WriteFile(char const *name, void *source, int length)
+ {
++  static char tmp[PATH_MAX + 5], bak[PATH_MAX + 5];
+   FILE *fp;
+ 
+   errno = 0;
++  snprintf(tmp, sizeof(tmp), "%s.tmp", name);
++  snprintf(bak, sizeof(bak), "%s.bak", name);
++  M_RecoverFile(name);                 // a .bak is now stale, or the only copy put back as <name>
++  remove(bak);
+ 
+-  if (!(fp = fopen(name, "wb")))       // Try opening file
++  if (!(fp = fopen(tmp, "wb")))        // Try opening file
+     return 0;                          // Could not open file for writing
+ 
+   I_BeginRead();                       // Disk icon on
+   length = fwrite(source, length, 1, fp);   // Write data
+-  if (fclose(fp))                      // ByteBoi-Doom: the data may not have reached the card
++  if (fclose(fp))                      // the data may not have reached the card
+     length = 0;
+   I_EndRead();                         // Disk icon off
+ 
++  if (length && access(name, F_OK) == 0 && rename(name, bak) != 0)
++    length = 0;                        // the old file stays as it was
++  if (length && rename(tmp, name) != 0)
++  {
++    rename(bak, name);                 // back as it was
++    length = 0;
++  }
+   if (!length)                         // Remove partially written file
+-    remove(name);
++    remove(tmp);
++  else
++    remove(bak);
+ 
+   return length;
+ }
+@@ -107,6 +132,7 @@
+ {
+   FILE *fp;
+ 
++  M_RecoverFile(name);                 // ByteBoi-Doom
+   if ((fp = fopen(name, "rb")))
+     {
+       size_t length;
+--- a/prboom-go/components/prboom/m_misc.h
++++ b/prboom-go/components/prboom/m_misc.h
+@@ -43,6 +43,7 @@
+ //
+ 
+ boolean M_WriteFile (char const* name,void* source,int length);
++void M_RecoverFile (char const* name); // ByteBoi-Doom: after a power cut during M_WriteFile
+ 
+ int M_ReadFile (char const* name,byte** buffer);
+ 
+--- a/prboom-go/components/prboom/m_menu.c
++++ b/prboom-go/components/prboom/m_menu.c
+@@ -1379,6 +1379,7 @@
+     FILE *fp;
+ 
+     G_SaveGameName(name,sizeof(name),i,false);
++    M_RecoverFile(name); // ByteBoi-Doom
+ 
+     if ((fp = fopen(name, "rb"))) {
+       fread(&savegamestrings[i], SAVESTRINGSIZE, 1, fp);
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -192,8 +192,11 @@
+     static char save[PATH_MAX + 1]; // static: off the 8 KB main stack, which Doom's renderer needs
+     if (gamestate != GS_LEVEL || !usergame || demoplayback || players[consoleplayer].playerstate != PST_LIVE)
+         return;
++    static char bak[PATH_MAX + 5];
+     G_SaveGameName(save, sizeof(save), RESUME_SLOT, false);
++    snprintf(bak, sizeof(bak), "%s.bak", save);
+     remove(save);
++    remove(bak); // patch 16's: a failed save must leave no older one behind to record
+     G_SaveGameNow(RESUME_SLOT, "Resume");
+     FILE *f = access(save, F_OK) == 0 ? fopen(RESUME_PATH, "w") : NULL;
+     bool ok = f && fprintf(f, "%s\n%s\n%s\n", iwad_path, pwad_path, save) > 0;
+@@ -738,6 +741,8 @@
+         resume = read_line(record, resume_iwad, sizeof(resume_iwad)) && read_line(record, resume_pwad, sizeof(resume_pwad)) &&
+                  read_line(record, resume_save, sizeof(resume_save));
+         fclose(record);
++        if (resume)
++            M_RecoverFile(resume_save); // patch 16
+         resume = remove(RESUME_PATH) == 0 && resume && access(resume_iwad, F_OK) == 0 &&
+                  (!resume_pwad[0] || access(resume_pwad, F_OK) == 0) && access(resume_save, F_OK) == 0;
+         RG_LOGI("Resume record: %s\n", resume ? resume_save : "unusable");

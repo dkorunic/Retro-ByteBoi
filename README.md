@@ -12,6 +12,7 @@ Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 pic
 - **Resume**: a game in progress when it auto-sleeps or the battery runs out is saved and resumes at the next
   power-on, once, straight into it (no WAD picker). Switching off with the power switch cuts power at once, so
   that game isn't saved: use Doom's own save for that.
+- **Saves survive power cuts**: switched off while a save is being written, the slot keeps its previous save.
 
 ![Freedoom: Phase 2 on the ByteBoi's 320x240 screen](demo.gif)
 
@@ -128,6 +129,8 @@ tools/build.sh                        # -> build/byteboi-doom.bin, the whole fla
   - 13-15: from a review of the device code: the SDMMC lines' internal pull-ups (v2.6's SD data line has no
     external one), a save whose final write to the card failed no longer counts as saved, and the wait for the
     next tic is counted as waiting in `BUSY`.
+  - 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
+    `<name>.bak` until the new one is in place, and put back from it when needed.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
@@ -150,7 +153,8 @@ The smoke test plays each IWAD's attract loop until every demo has played to its
 time; some of Freedoom's demos are 2- and 3-player co-op recordings), loads every map (36 and 32) for 10 s of
 random play, plays DEMO4 in demo mode (`-playdemo`, which Doom II's attract loop skips) checking it ran exactly
 the lump's tics, then 4 maps of each at the hardest skill with random input, saving at the start of each map and loading
-the save back later: the player's position, angle, health, ammo and the level time must come back. It also
+the save back later: the player's position, angle, health, ammo and the level time must come back, also after a
+simulated power cut during the save (between its renames, or mid-write). It also
 checks the firmware's resume: a game saved at once after random play, then a fresh start with `-loadgame` (as
 the next boot) must be in that game. The device side (timers, backlight, battery, deep sleep, the resume
 record on the SD card) isn't covered. A few
