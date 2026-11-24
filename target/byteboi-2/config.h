@@ -1,19 +1,27 @@
 #pragma once // some emulators include config.h twice (nofrendo's nes.h)
 
-// CircuitMess ByteBoi 2.x: original ESP32 with PSRAM and 4 MB flash, ST7789 320x240 LCD, buttons through a
-// shift register, speaker on the internal DAC. Hardware revisions 2.0 and 2.6 differ only in the SD card interface
-// and the shift register's clock and load pins; one firmware serves both, reading the revision CircuitMess burns
-// into eFuse block 3 (as CircuitOS HWRevision::get(): 1 = v2.0, 2 = v2.6). Pins from ByteBoi-Library PinDef.cpp.
+// CircuitMess ByteBoi 1.1 and 2.x: original ESP32 with PSRAM and 4 MB flash, ST7789 320x240 LCD, buttons through a
+// shift register, speaker on the internal DAC. Hardware revisions 2.0 and 2.6 differ in the SD card interface and the
+// shift register's clock and load pins; 1.1 is 2.0 with its panel turned 180 degrees, another charging pin and
+// battery divider, and an RGB LED. One firmware serves them all, reading the revision (byteboi_revision()). Pins from
+// ByteBoi-Library PinDef.cpp (1.1: Pins2, 2.0: Pins3, 2.6: Pins4).
 
 // Target definition
 #define RG_TARGET_NAME             "BYTEBOI-2"
 
-// As CircuitOS HWRevision::get(): REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW), bits 0-6 of BLK3 word 0.
-// ByteBoi-Library's initVer: 1 = v2.0, 2 = v2.6, anything else v1.x (refused at boot, patch 17).
-// EFUSE_BLK3_RDATA0_REG by its address (DR_REG_EFUSE_BASE 0x3FF5A000 + 0x78): soc/efuse_reg.h would define BIT0..BIT31
-// in every file including retro-go, and snes9x has a function named BIT16
-static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x3FF5A078 & 0x7F; }
-#define BYTEBOI_REV_2_6 (byteboi_revision() == 2)
+// The hardware revision, as ByteBoi-Library's initVer: eFuse, and an I2C probe for v1.0 against v1.1. Defined in
+// rg_system.c (patch 17: read once; v1.0 is refused). No SoC headers here: every app includes this file, and
+// soc/soc.h's BIT0..BIT31 macros broke snes9x's BIT16() function.
+#define BYTEBOI_V1_0 10
+#define BYTEBOI_V1_1 11
+#define BYTEBOI_V2_0 20
+#define BYTEBOI_V2_6 26
+#ifdef __cplusplus
+extern "C"
+#endif
+int byteboi_revision(void);
+#define BYTEBOI_REV_2_6 (byteboi_revision() == BYTEBOI_V2_6)
+#define BYTEBOI_REV_1_1 (byteboi_revision() == BYTEBOI_V1_1)
 
 // Apps: retro-go's launcher (its default RG_APP_LAUNCHER), retro-core, prboom-go and gwenesis (partitions.csv)
 #define RG_UPDATER_ENABLE           0
@@ -40,7 +48,8 @@ static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x
 #define RG_SCREEN_WIDTH             320
 #define RG_SCREEN_HEIGHT            240
 #define RG_SCREEN_ROTATE            0
-#define RG_SCREEN_ROTATION          3   // MADCTL MV|MX: landscape (the driver's "try 0-7" knob)
+#define RG_SCREEN_ROTATION          (BYTEBOI_REV_1_1 ? 5 : 3) // MADCTL MV|MX: landscape; 1.1's panel is turned 180 degrees
+                                                              // (LovyanGFX offset_rotation 2): MV|MY
 #define RG_SCREEN_RGB_BGR           1   // as LovyanGFX's rgb_order = false in ByteBoi-Library
 #define RG_SCREEN_VISIBLE_AREA      {0, 0, 0, 0}
 #define RG_SCREEN_SAFE_AREA         {0, 0, 0, 0}
@@ -86,20 +95,26 @@ static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x
 #define RG_GPIO_GAMEPAD_CLOCK       (BYTEBOI_REV_2_6 ? GPIO_NUM_22 : GPIO_NUM_15)
 #define RG_GPIO_GAMEPAD_LATCH       (BYTEBOI_REV_2_6 ? GPIO_NUM_19 : GPIO_NUM_0)
 
-// Battery: GPIO36 (ADC1 channel 0) through a 4:1 divider; ByteBoi-Library maps 3650-4100 mV to 0-100%.
-// retro-go passes the calibrated millivolts at the pin.
+// Battery: GPIO36 (ADC1 channel 0); retro-go passes the millivolts at the pin (esp_adc_cal, 11 dB). 2.x: a 4:1
+// divider, ByteBoi-Library maps 3650-4100 mV to 0-100%. 1.1: the library fits the battery to raw counts
+// (0.587 * counts + 1694, 3650-4000 mV); through esp_adc_cal's default line (0.8058 mV per count + 142, ADC1) that is
+// 0.7285 * mV + 1591: an estimate (the library's counts are uncalibrated, and that range is in the ADC's non-linear
+// top), so Doom's battery warning and shutdown stay off on a 1.1 (patch 22).
+#define BYTEBOI_BATTERY_MV(raw)     (BYTEBOI_REV_1_1 ? (raw) * 0.7285f + 1591.f : (raw) * 4.f)
 #define RG_BATTERY_DRIVER           1
 #define RG_BATTERY_ADC_UNIT         ADC_UNIT_1
 #define RG_BATTERY_ADC_CHANNEL      ADC_CHANNEL_0
-#define RG_BATTERY_CALC_PERCENT(raw) (((raw) * 4.f - 3650.f) / (4100.f - 3650.f) * 100.f)
-#define RG_BATTERY_CALC_VOLTAGE(raw) ((raw) * 4.f * 0.001f)
-#define BYTEBOI_GPIO_CHARGING       GPIO_NUM_39 // high while charging (ByteBoi-Library Pin::DetChrg); for patch 11
+#define RG_BATTERY_CALC_PERCENT(raw) ((BYTEBOI_BATTERY_MV(raw) - 3650.f) / ((BYTEBOI_REV_1_1 ? 4000.f : 4100.f) - 3650.f) * 100.f)
+#define RG_BATTERY_CALC_VOLTAGE(raw) (BYTEBOI_BATTERY_MV(raw) * 0.001f)
+#define BYTEBOI_GPIO_CHARGING       (BYTEBOI_REV_1_1 ? GPIO_NUM_35 : GPIO_NUM_39) // high while charging (ByteBoi-Library
+                                                                                // Pin::DetChrg); for patch 11
 
 // v2.6: GPIO32 switches a reference voltage onto the battery pin for calibration (ByteBoi-Library Pin::RefEn, low in
 // BatteryService::begin); undriven it may float on, and GPIO36 reads the reference, not the battery. On v2.0 GPIO32
 // is the SD card's MOSI (its RefEn, GPIO35, is input-only). Run by rg_system_init before the peripherals.
 // Also releases the backlight and amplifier pins Doom's power-off holds through deep sleep (latched after a reset
-// otherwise), in every app: the next boot may be the launcher's.
+// otherwise), in every app: the next boot may be the launcher's. 1.1: its RGB LED (R GPIO22, G GPIO23, B GPIO19,
+// active high, ByteBoi-Library Pins2) off, not left floating.
 #define RG_CUSTOM_PLATFORM_INIT()                     \
     gpio_hold_dis(RG_GPIO_LCD_BCKL);                  \
     gpio_hold_dis(RG_GPIO_SND_AMP_ENABLE);            \
@@ -108,6 +123,15 @@ static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x
     {                                                 \
         gpio_set_direction(GPIO_NUM_32, GPIO_MODE_OUTPUT);\
         gpio_set_level(GPIO_NUM_32, 0);               \
+    }                                                 \
+    if (BYTEBOI_REV_1_1)                              \
+    {                                                 \
+        const gpio_num_t led[] = {GPIO_NUM_22, GPIO_NUM_23, GPIO_NUM_19};\
+        for (int i = 0; i < 3; i++)                   \
+        {                                             \
+            gpio_set_direction(led[i], GPIO_MODE_OUTPUT);\
+            gpio_set_level(led[i], 0);                \
+        }                                             \
     }
 
 // SPI Display

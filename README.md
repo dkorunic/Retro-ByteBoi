@@ -1,9 +1,9 @@
 # Retro-ByteBoi
 
-retro-go firmware for the CircuitMess ByteBoi 2.x (hardware revisions 2.0 and 2.6), centred on Doom: it runs Doom,
-Doom II and other Doom WADs, with the WAD files on the SD card. ByteBoi v1.0 and v1.1 aren't supported (other pins,
-display and battery circuit): on one, the firmware says so and switches off. It is [retro-go](https://github.com/ducalex/retro-go)'s
-Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 picture, sound effects and music
+retro-go firmware for the CircuitMess ByteBoi (hardware revisions 1.1, 2.0 and 2.6), centred on Doom: it runs Doom,
+Doom II and other Doom WADs, with the WAD files on the SD card. ByteBoi v1.0 isn't supported (another display, and
+its buttons and backlight on an I/O expander): on one, the firmware says so and switches off. It is [retro-go](https://github.com/ducalex/retro-go)'s
+Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi target: 320x240 picture, sound effects and music
 (OPL emulation) on the ByteBoi's speaker, savegames on the SD card.
 
 retro-go's launcher and emulators come with it, as in retro-go's own ByteBoi target: NES, Game Boy and Game Boy
@@ -27,11 +27,12 @@ states, its menus), not auto-sleep, the battery shutdown or resume.
 
 **Status: not yet tested on a ByteBoi.** The engine, with the firmware's patches, passes a smoke test on a PC
 (below). The first runs on the device will tell whether the display orientation and colours,
-the buttons, the SD card on each revision and the speaker are configured right; see "First test" below.
+the buttons, the SD card on each revision and the speaker are configured right; see "First test" below. v1.1
+support follows ByteBoi-Library's description of it, with no v1.1 at hand to check against.
 
 ## Before flashing: back up the stock firmware
 
-Check it's a ByteBoi 2.0 or 2.6 (CircuitMess's stock firmware works on all; this one doesn't start on a v1.x).
+Check it's a ByteBoi 1.1, 2.0 or 2.6 (CircuitMess's stock firmware works on all; this one doesn't start on a v1.0).
 
 This replaces the ByteBoi's launcher and its games. Save the whole flash first, so you can go back:
 
@@ -113,9 +114,11 @@ is START, C + A SELECT, C + B MENU (retro-go's menu) and C + Up OPTION.
 Connect `idf.py monitor` (or any serial terminal at 115200) to see retro-go's log. Things that may need adjusting
 in `target/byteboi-2/config.h`, then `tools/build.sh` again:
 
-- Picture rotated or mirrored: `RG_SCREEN_ROTATION` (try 0-7); red and blue swapped: `RG_SCREEN_RGB_BGR`.
+- Picture rotated or mirrored: `RG_SCREEN_ROTATION` (try 0-7; v1.1 has its own value); red and blue swapped:
+  `RG_SCREEN_RGB_BGR`.
 - Wrong or no buttons: the shift-register bit mapping in `RG_GAMEPAD_SERIAL_MAP`.
-- No SD card: the revision is read from eFuse (`byteboi_revision()`: 1 = v2.0 on SPI, 2 = v2.6 on SDMMC).
+- No SD card: the revision is read at boot (`byteboi_revision()`, in the log for a v1.x: v1.1 and v2.0 have the SD
+  card on SPI, v2.6 on SDMMC).
 - No sound: the amplifier enable polarity, `RG_GPIO_SND_AMP_ENABLE_INVERT`.
 - Battery percentage off (the serial log's `BATT:` is millivolts at the battery): `RG_BATTERY_CALC_PERCENT`. A
   chip without eFuse ADC calibration logs "No ADC calibration in eFuse": no battery warning or shutdown then.
@@ -162,8 +165,8 @@ tools/build.sh                        # -> build/retro-byteboi.bin, the whole fl
     next tic is counted as waiting in `BUSY`.
   - 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
     `<name>.bak` until the new one is in place, and put back from it when needed.
-  - 17: the hardware revision in eFuse checked at boot, in every app: anything but 2.0 or 2.6 is refused with a
-    message.
+  - 17: the hardware revision, read at boot as ByteBoi-Library does (eFuse; for a v1.x, whether v1.0's I/O
+    expander answers on I2C); a v1.0 is refused with a message, in every app.
   - 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
   - 19: with all 8 sound channels busy, a new sound replaces the oldest one, not always channel 0's.
   - 20: from a second review: dimming and undimming the screen no longer stall the game for up to half a second,
@@ -172,6 +175,7 @@ tools/build.sh                        # -> build/retro-byteboi.bin, the whole fl
     auto-sleep resumes at the next power-on (it waited for a later Doom start, with any WAD); every app releases
     the screen and speaker pins Doom's power-off holds (target config.h); a key held down no longer keeps the
     ByteBoi on after an empty battery's power-off.
+  - 22: no battery warning or shutdown in Doom on a v1.1, whose battery reading is an estimate.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
@@ -220,8 +224,10 @@ longer fits fails its pull request's CI.
 
 ## Not supported
 
-- ByteBoi v1.0 and v1.1: the firmware says so and switches off (on a v1.0 the message only reaches the serial
-  log, its display being wired differently).
+- ByteBoi v1.0: the firmware says so and switches off (the message likely only reaches the serial log, its
+  display being wired differently).
+- The battery warning and shutdown on a v1.1: its battery percentage (retro-go's indicator) is an estimate from
+  ByteBoi-Library's formula for it.
 - Multiplayer: the firmware is built without networking.
 - retro-go's save states ("Save state" in its menu says to use Doom's own menu instead). Doom's 8 save slots
   work, and a game in progress resumes after an auto-sleep or an empty battery.

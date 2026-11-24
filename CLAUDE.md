@@ -2,8 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi 2.x,
-revisions 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
+Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi,
+revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
 apps of retro-go's byteboi-rev1 target). Our patches are Doom's and the shared target's; the emulators are stock. WADs and savegames are on the SD card. README.md covers
 flashing, the SD layout and controls. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
@@ -36,12 +36,22 @@ symbols/strings for what a change is meant to do.
   esptool, failing when an app outgrows its partition (esptool doesn't check). A patch is made against the
   submodule's files; keep the file's line endings (`prboom-go/main/main.c` is CRLF; edit with `newline=''`).
 - `target/byteboi-2/config.h`: retro-go's target macros (`RG_*`). Retro-go configures pins at compile time; the
-  two revisions differ in the SD interface (2.0: SPI on SPI3, CS GPIO2; 2.6: SDMMC slot 1, 1-bit, fixed pins
-  14/15/2) and the shift register's clock/load pins (2.0: 15/0; 2.6: 22/19). `byteboi_revision()` reads the
-  revision CircuitMess burns into eFuse BLK3 word 0, bits 0-6 (checked against CircuitOS `HWRevision::get()`:
-  `REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW)`, mask 0x7F shift 0; 1 = v2.0, 2 = v2.6, anything else
-  is v1.x to ByteBoi-Library and is refused at boot in every app, `rg_system_init`'s end, patch 17), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
-  `RG_STORAGE_USE_SDMMC()` picks the SD path (patch 02).
+  2.x revisions differ in the SD interface (2.0: SPI on SPI3, CS GPIO2; 2.6: SDMMC slot 1, 1-bit, fixed pins
+  14/15/2) and the shift register's clock/load pins (2.0: 15/0; 2.6: 22/19). v1.1 (ByteBoi-Library Pins2, panel2)
+  is 2.0 with its ST7789 turned 180 degrees (LovyanGFX offset_rotation 2: MADCTL MV|MY, `RG_SCREEN_ROTATION` 5),
+  charging on GPIO35, an RGB LED on 22/23/19 (driven off in `RG_CUSTOM_PLATFORM_INIT`) and another battery divider
+  (library: 0.587 * raw counts + 1694, 3650-4000 mV; through esp_adc_cal's default 11 dB line, 0.8058 mV/count +
+  142, that's 0.7285 * pin mV + 1591, an estimate: Doom's battery handling is off on a v1.1, patch 22). Its PSRAM
+  is assumed (the v1.x pin maps leave GPIO16/17 free). `byteboi_revision()` (`BYTEBOI_V1_0`/`V1_1`/`V2_0`/`V2_6`,
+  defined in rg_system.c by patch 17, read once, first in `platform_init`) follows ByteBoi-Library's `initVer`:
+  eFuse BLK3 word 0, bits 0-6, 1 = v2.0, 2 = v2.6 (CircuitOS `HWRevision::get()`: `REG_GET_FIELD(
+  EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW)`), anything else a v1.x: v1.0 if an I2C device acks 0x74 on SDA 23 /
+  SCL 22 (bit-banged on GPIO with the internal pull-ups; a line low at idle or a released bit read back low counts
+  as no device: v1.1's LED sits on those pins. Not the I2C driver: its IRAM interrupt code overflowed retro-core's
+  IRAM, which is full: watch it), else v1.1. v1.0
+  (ILI9341 sharing SPI with SD, buttons/backlight/charging on a PCF9539 expander) is refused in every app at
+  `rg_system_init`'s end. Pin macros are run-time expressions (fine where retro-go only passes them to
+  functions) and `RG_STORAGE_USE_SDMMC()` picks the SD path (patch 02).
 - `target/byteboi-2/sdkconfig`: the only `SDKCONFIG_DEFAULTS` (from retro-go's byteboi-rev1). ESP-IDF reads it
   only when it creates the app's `sdkconfig`, so `tools/build.sh` deletes that when the target's is newer;
   check `build/retro-go/prboom-go/sdkconfig` after changing it. PSRAM at 80 MHz (flash at 80 MHz too): the
@@ -111,7 +121,7 @@ symbols/strings for what a change is meant to do.
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
 
-Hardware (ByteBoi 2.x, from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, DIO) with
+Hardware (ByteBoi 2.x; v1.1 above; from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, DIO) with
 an external Lyontek LY68L6400 PSRAM (64 Mbit, ESP32 maps 4 MB of it; CS GPIO16, CLK GPIO17), ST7789 320x240
 (portrait panel in landscape) on SPI2 (SCK 26, MOSI 33, DC 21, RST 27, no CS), backlight GPIO18 active low,
 74HC165 buttons (data GPIO4), DAC speaker GPIO25 with amplifier shutdown GPIO13 (high = off), battery GPIO36 via
