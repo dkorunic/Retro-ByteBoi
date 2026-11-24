@@ -1,3 +1,5 @@
+#pragma once // some emulators include config.h twice (nofrendo's nes.h)
+
 // CircuitMess ByteBoi 2.x: original ESP32 with PSRAM and 4 MB flash, ST7789 320x240 LCD, buttons through a
 // shift register, speaker on the internal DAC. Hardware revisions 2.0 and 2.6 differ only in the SD card interface
 // and the shift register's clock and load pins; one firmware serves both, reading the revision CircuitMess burns
@@ -6,11 +8,11 @@
 // Target definition
 #define RG_TARGET_NAME             "BYTEBOI-2"
 
-#include <soc/efuse_reg.h>
-#include <soc/soc.h>
 // As CircuitOS HWRevision::get(): REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW), bits 0-6 of BLK3 word 0.
 // ByteBoi-Library's initVer: 1 = v2.0, 2 = v2.6, anything else v1.x (refused at boot, patch 17).
-static inline int byteboi_revision(void) { return REG_READ(EFUSE_BLK3_RDATA0_REG) & 0x7F; }
+// EFUSE_BLK3_RDATA0_REG by its address (DR_REG_EFUSE_BASE 0x3FF5A000 + 0x78): soc/efuse_reg.h would define BIT0..BIT31
+// in every file including retro-go, and snes9x has a function named BIT16
+static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x3FF5A078 & 0x7F; }
 #define BYTEBOI_REV_2_6 (byteboi_revision() == 2)
 
 // Standalone firmware: Doom is the only app, so "exit" restarts it (back to its WAD picker)
