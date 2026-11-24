@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi,
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
-apps of retro-go's byteboi-rev1 target). Our patches are Doom's and the shared target's; the emulators are stock. WADs and savegames are on the SD card. README.md covers
-flashing, the SD layout and controls. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
+apps of retro-go's byteboi-rev1 target). Our patches are Doom's and the shared target's; the emulators are stock. WADs, ROMs and savegames are on the SD card. README.md covers
+flashing, the SD layout (WADs; the emulators' ROM folders, BIOS files, Game & Watch's LCD-Game-Shrinker `.gw` files)
+and controls. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
 
 ## Commands
@@ -16,6 +17,7 @@ git submodule update --init
 tools/build.sh                        # -> build/retro-byteboi.bin (whole flash image, write at 0x0)
 esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/retro-byteboi.bin
 idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
+tools/get_freedoom.sh                 # Freedoom 0.13.0 into wads/ (SHA-256 checked); the PC tools need it
 tools/smoke_test.sh                   # PC, ASan/UBSan, ~2 min: attract, play/save/load, all maps, resume, demo; both IWADs
 tools/smoke_test.sh <iwad> <demo>     # demo mode only: -playdemo that lump to its end (vanilla: exact tic count)
 tools/make_demo.sh                    # PC: regenerates demo.gif (Pillow, gifsicle)
@@ -93,8 +95,8 @@ symbols/strings for what a change is meant to do.
   backlight channel 0 (inverted output; `rg_display_set_backlight` would persist the dim value; the ESP32 can't
   stop a fade and a fade's start blocks in the driver until the running one ends, so `power_tick` holds a change
   until `fade_end`, except with a menu key down, patch 20);
-  battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, high =
-  charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
+  battery from `rg_input_read_battery()` (input task, every 2 s) plus `BYTEBOI_GPIO_CHARGING` (GPIO39, v1.1 GPIO35;
+  high = charging, in target config.h): icon below 15%, power-off after 10 s at 0% and at boot; readings under 3 V are
   ignored, and without eFuse ADC calibration (`battery_trusted`) battery handling is off: retro-go's 1100 mV
   default reference is ~±400 mV at the battery, against a 450 mV range. v2.6's battery reference switch (GPIO32;
   v2.0's GPIO32 is SD MOSI) is driven low in `RG_CUSTOM_PLATFORM_INIT` (target config.h). `power_off()` mirrors ByteBoi-Library `shutdown()`

@@ -241,7 +241,7 @@ PrBoom idioms that touch valid memory are exempted per file in `tools/smoke_test
 ## CI and the browser installer
 
 CI (`.github/workflows/build.yml`) runs the smoke test on every push and pull request, then builds the firmware
-with `tools/build.sh` in the `espressif/idf:v5.4.1` image; on `v*` tags it attaches both images to a release and
+with `tools/build.sh` in the `espressif/idf:v5.4.1` image; on `v*` tags it attaches `retro-byteboi.bin` to a release and
 deploys the browser installer to GitHub Pages. `web/build.sh <dir> <retro-byteboi.bin> <version>` assembles that
 site (the page, the whole image, ESP Web Tools from npm checked against a pinned hash). Pages must be set to
 "GitHub Actions" and the `github-pages` environment must allow `v*` tags (by default it only allows the default
@@ -262,7 +262,8 @@ longer fits fails its pull request's CI.
 - The battery warning and shutdown on a v1.1: its battery percentage (retro-go's indicator) is an estimate from
   ByteBoi-Library's formula for it.
 - Multiplayer: the firmware is built without networking.
-- retro-go's save states ("Save state" in its menu says to use Doom's own menu instead). Doom's 8 save slots
+- retro-go's save states in Doom ("Save state" in its menu says to use Doom's own menu instead; the emulators
+  have them). Doom's 8 save slots
   work, and a game in progress resumes after an auto-sleep or an empty battery.
 - Resuming after the power switch: it cuts power at once, so the game in progress isn't saved. Save in Doom first,
   or let it auto-sleep.
