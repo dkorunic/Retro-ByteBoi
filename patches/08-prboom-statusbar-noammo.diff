@@ -1,4 +1,4 @@
-ByteBoi-Doom: the status bar colours the ready weapon's ammo count by how full it is, indexing
+Retro-ByteBoi: the status bar colours the ready weapon's ammo count by how full it is, indexing
 plyr->maxammo[weaponinfo[...].ammo] also for the fist and chainsaw, whose ammo is am_noammo (5): past the 4-entry
 array, into the next player_t fields (UBSan in the PC tools: index 5 out of bounds in ST_drawWidgets). The count
 isn't shown for them; their maximum is taken as 0.

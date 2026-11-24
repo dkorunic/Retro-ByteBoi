@@ -5,5 +5,5 @@
 IDF_TARGET = "esp32"
 # .fw file format, if supported by the device
 FW_FORMAT = "none"
-# Standalone firmware: Doom only (tools/build.sh assembles the flash image)
-DEFAULT_APPS = "prboom-go"
+# As byteboi-rev1 (tools/build.sh builds the apps partitions.csv lists and assembles the flash image)
+DEFAULT_APPS = "launcher retro-core prboom-go gwenesis"

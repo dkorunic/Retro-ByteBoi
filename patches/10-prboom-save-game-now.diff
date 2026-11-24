@@ -1,4 +1,4 @@
-ByteBoi-Doom: G_SaveGameNow, a save written at once, for main.c's power-off (resume at the next power-on).
+Retro-ByteBoi: G_SaveGameNow, a save written at once, for main.c's power-off (resume at the next power-on).
 G_SaveGame only queues one in the next tic's ticcmd, which never runs before the ByteBoi sleeps (nor while the
 menu pauses the game).
 
@@ -24,7 +24,7 @@ menu pauses the game).
  void G_ForcedLoadGame(void);           // killough 5/15/98: forced loadgames
  void G_DoLoadGame(void);
  void G_SaveGame(int slot, char *description); // Called by M_Responder.
-+void G_SaveGameNow(int slot, const char *description); // ByteBoi-Doom: at once, not at the next tic
++void G_SaveGameNow(int slot, const char *description); // Retro-ByteBoi: at once, not at the next tic
  void G_BeginRecording(void);
  // CPhipps - const on these string params
  void G_RecordDemo(const char *name);          // Only called by startup code.

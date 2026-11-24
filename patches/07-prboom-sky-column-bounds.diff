@@ -1,4 +1,4 @@
-ByteBoi-Doom: the sky drawer looks up the angle of the column left of each sky column for prevsource (used only by
+Retro-ByteBoi: the sky drawer looks up the angle of the column left of each sky column for prevsource (used only by
 the filtered column drawers), reading xtoviewangle[-1] when the sky starts at the screen's left edge: 4 bytes before
 the array (ASan in the PC tools: global-buffer-overflow in R_DoDrawPlane). The right neighbour is in bounds:
 xtoviewangle has SCREENWIDTH+1 entries. Clamped to column 0.

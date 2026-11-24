@@ -1,4 +1,4 @@
-ByteBoi-Doom: r_patch.c reads patches in place from WAD data, and many of the bundled prboom.wad's lumps (DIG
+Retro-ByteBoi: r_patch.c reads patches in place from WAD data, and many of the bundled prboom.wad's lumps (DIG
 and STCFN fonts, menu graphics) start at 2-byte offsets, so its unpacked patch_t made misaligned 32-bit loads of
 columnofs[] (UBSan in the PC tools). Packed, as PrBoom declares its other WAD structures, the compiler uses
 alignment-safe loads.

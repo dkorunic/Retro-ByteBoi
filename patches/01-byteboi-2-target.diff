@@ -1,4 +1,4 @@
-ByteBoi-Doom: register the byteboi-2 target (target/byteboi-2, copied into the build tree by tools/build.sh).
+Retro-ByteBoi: register the byteboi-2 target (target/byteboi-2, copied into the build tree by tools/build.sh).
 
 --- a/components/retro-go/config.h
 +++ b/components/retro-go/config.h

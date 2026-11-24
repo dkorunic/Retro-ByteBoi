@@ -1,4 +1,4 @@
-ByteBoi-Doom: from a second review of the device code:
+Retro-ByteBoi: from a second review of the device code:
 - Dimming and undimming no longer stall the game. The ESP32's LEDC can't stop a fade, and starting one waits in the
   driver for the running one to end: a key pressed during the 500 ms dimming froze Doom until it was done. The
   change now waits in power_tick until the last fade is done (the game runs meanwhile), except when a menu is
@@ -12,7 +12,7 @@ ByteBoi-Doom: from a second review of the device code:
  static rg_app_t *app;
  
 -static const char *doom_argv[10];
-+static const char *doom_argv[16]; // ByteBoi-Doom: up to 9 used (patch 11), room to spare
++static const char *doom_argv[16]; // Retro-ByteBoi: up to 9 used (patch 11), room to spare
  
  // Expected variables by doom
  int snd_card = 1, mus_card = 1;

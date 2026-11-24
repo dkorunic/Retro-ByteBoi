@@ -2,8 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-ByteBoi-Doom: standalone ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess
-ByteBoi 2.x, revisions 2.0 and 2.6, from one image. WADs and savegames are on the SD card. README.md covers
+Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi 2.x,
+revisions 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
+apps of retro-go's byteboi-rev1 target). Our patches are Doom's and the shared target's; the emulators are stock. WADs and savegames are on the SD card. README.md covers
 flashing, the SD layout and controls. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
 
@@ -12,16 +13,16 @@ flashing, the SD layout and controls. Sibling projects: the CircuitMess sources 
 ```shell
 git submodule update --init
 . ~/esp/esp-idf/export.sh             # ESP-IDF v5.4.1 builds it; retro-go supports 4.4-5.3 officially
-tools/build.sh                        # -> build/byteboi-doom.bin (whole flash image, write at 0x0)
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/byteboi-doom.bin
+tools/build.sh                        # -> build/retro-byteboi.bin (whole flash image, write at 0x0)
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/retro-byteboi.bin
 idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
 tools/smoke_test.sh                   # PC, ASan/UBSan, ~2 min: attract, play/save/load, all maps, resume, demo; both IWADs
 tools/smoke_test.sh <iwad> <demo>     # demo mode only: -playdemo that lump to its end (vanilla: exact tic count)
 tools/make_demo.sh                    # PC: regenerates demo.gif (Pillow, gifsicle)
-web/build.sh <out dir> build/byteboi-doom.bin <version>   # browser installer site (CI does this on v* tags)
+web/build.sh <out dir> build/retro-byteboi.bin <version>   # browser installer site (CI does this on v* tags)
 ```
 
-The smoke test covers the engine and patches, not the device side (display, buttons, SD, audio): a build that
+The smoke test covers the engine and patches, not the device side (display, buttons, SD, audio) or the emulators: a build that
 succeeds doesn't show the target settings took effect: check `build/retro-go/prboom-go/sdkconfig` and the ELF's
 symbols/strings for what a change is meant to do.
 
@@ -30,8 +31,9 @@ symbols/strings for what a change is meant to do.
 - `retro-go/` is a git submodule (ducalex/retro-go, pinned), never edited in place. `tools/build.sh` rsyncs it to
   `build/retro-go/` (unchanged files keep their times: incremental rebuilds), copies `target/byteboi-2/` into its
   `components/retro-go/targets/`, applies `patches/*.diff` in name order with `patch -F0`, runs
-  `rg_tool.py --target byteboi-2 --no-networking build prboom-go` (app only), `idf.py bootloader`, and merges
-  bootloader (0x1000) + `partitions.csv` (0x8000) + app (0x10000) with esptool. A patch is made against the
+  `rg_tool.py --target byteboi-2 --no-networking build <apps>` (the app rows of `partitions.csv`), `idf.py
+  bootloader`, and merges bootloader (0x1000) + `partitions.csv` (0x8000) + each app at its partition's offset with
+  esptool, failing when an app outgrows its partition (esptool doesn't check). A patch is made against the
   submodule's files; keep the file's line endings (`prboom-go/main/main.c` is CRLF; edit with `newline=''`).
 - `target/byteboi-2/config.h`: retro-go's target macros (`RG_*`). Retro-go configures pins at compile time; the
   two revisions differ in the SD interface (2.0: SPI on SPI3, CS GPIO2; 2.6: SDMMC slot 1, 1-bit, fixed pins
@@ -52,8 +54,14 @@ symbols/strings for what a change is meant to do.
   (`R_DrawVisSprite$isra$0`), hence the whole object. Check placement with `xtensa-esp32-elf-nm` (IRAM is
   0x4008xxxx-0x4009xxxx). retro-go already builds PrBoom with `-O2` (its component's options) and the rest `-Os`;
   keep it so. Not measured on the device yet.
-- Standalone: `RG_APP_LAUNCHER` is "prboom-go", the only app partition (factory, no otadata), so retro-go's
-  "quit" restarts into Doom's WAD picker (patch 03; normally retro-go's launcher passes the file).
+- Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
+  prboom-go, gwenesis; otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). Builds
+  (debug, as retro-go's default): launcher 434 KB, retro-core 994 KB, prboom-go 823 KB, gwenesis 970 KB; fmsx (MSX,
+  641 KB) would leave no room to grow. retro-go switches apps through otadata and keeps booting the last one
+  started, with its file (`retro-go/config/boot.json`); "quit" goes to `RG_APP_LAUNCHER` (retro-go's default,
+  "launcher"). Patch 03's WAD picker is left from when Doom was the only app: now only for a start without a file.
+  The target config.h is included by every app (snes9x, nofrendo, ...): no SoC headers in it (`soc/soc.h`'s
+  BIT0..BIT31 broke snes9x's `BIT16()`), and `#pragma once` (nofrendo includes `config.h` twice).
 - PC tools: `tools/pc_platform.c` is PrBoom's `I_*` layer mirroring `prboom-go/main/main.c` (320x240, palette via
   `V_BuildPalette`, SFX channels with `starttic` as main.c since patch 19, MUS->MIDI->OPL), with `tools/pc_shim/rg_system.h` standing in for retro-go.
   Virtual clock: `I_StartTic` moves it to the next tic once per `gametic` (`D_Display`'s `D_BuildNewTiccmds` calls
@@ -109,8 +117,8 @@ itself is 320x240.
 
 - `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib` for `-m32`), firmware job
   (`tools/build.sh` in a digest-pinned `espressif/idf:v5.4.1` container, which lacks `rsync`/`patch` until
-  installed), and on `v*` tags a release job (the only one with `contents: write`: `byteboi-doom.bin` at 0x0,
-  `byteboi-doom-app.bin` = `prboom-go.bin` at 0x10000) and a GitHub Pages job. Actions are pinned to commit SHAs
+  installed), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin`, the whole image
+  at 0x0, also for updates) and a GitHub Pages job. Actions are pinned to commit SHAs
   (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
   Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
 - `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0

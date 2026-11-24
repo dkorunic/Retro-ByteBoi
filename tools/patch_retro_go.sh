@@ -12,7 +12,7 @@ command -v rsync >/dev/null || { echo "rsync is not installed" >&2; exit 1; }
 [ -f "$ROOT/retro-go/rg_tool.py" ] || { echo "the retro-go submodule is empty: git submodule update --init" >&2; exit 1; }
 
 # Only ever replace a directory this script made (or an empty one), never e.g. "." by mistake.
-MARKER=.patched-by-byteboi-doom
+MARKER=.patched-by-retro-byteboi
 if [ -d "$OUT" ] && [ ! -e "$OUT/$MARKER" ] && [ -n "$(ls -A "$OUT")" ]; then
 	echo "$OUT exists and wasn't made by $0, refusing to replace it" >&2
 	exit 1

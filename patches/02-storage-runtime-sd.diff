@@ -1,4 +1,4 @@
-ByteBoi-Doom: a target may define both RG_STORAGE_SDSPI_HOST and RG_STORAGE_SDMMC_HOST and choose at run time with
+Retro-ByteBoi: a target may define both RG_STORAGE_SDSPI_HOST and RG_STORAGE_SDMMC_HOST and choose at run time with
 RG_STORAGE_USE_SDMMC() (ByteBoi 2.0 has the SD card on SPI, 2.6 on SDMMC). The host driver's own transaction
 function is kept from its default config instead of a compile-time macro. Targets with one interface are unchanged.
 

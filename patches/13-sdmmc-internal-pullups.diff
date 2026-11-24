@@ -1,4 +1,4 @@
-ByteBoi-Doom: the internal pull-ups on the SDMMC lines (v2.6). SD needs CMD and D0 pulled up; ESP-IDF only enables
+Retro-ByteBoi: the internal pull-ups on the SDMMC lines (v2.6). SD needs CMD and D0 pulled up; ESP-IDF only enables
 them with SDMMC_SLOT_FLAG_INTERNAL_PULLUP, and D0 (GPIO2) has no external one on the ByteBoi: ByteBoi-Library sets
 GPIO2's internal pull-up on v2.6 for SD_MMC to work at all. Without it D0 floats (mount failures, CRC errors).
 

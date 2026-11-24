@@ -1,4 +1,4 @@
-ByteBoi-Doom: standalone firmware has no launcher passing a file, so with none, pick any WAD (.wad, .zip) in
+Retro-ByteBoi: standalone firmware has no launcher passing a file, so with none, pick any WAD (.wad, .zip) in
 roms/doom first; a PWAD then asks for its IWAD as before.
 
 --- a/prboom-go/main/main.c

@@ -1,4 +1,4 @@
-ByteBoi-Doom: the renderer's hot functions run from internal RAM (IRAM) through an ESP-IDF linker fragment; on the
+Retro-ByteBoi: the renderer's hot functions run from internal RAM (IRAM) through an ESP-IDF linker fragment; on the
 ESP32 one cache per core serves both flash code and PSRAM data, which Doom's textures and zone heap fill.
 
 --- a/prboom-go/components/prboom/CMakeLists.txt

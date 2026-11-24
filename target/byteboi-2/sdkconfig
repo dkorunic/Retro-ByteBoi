@@ -1,5 +1,5 @@
 # ByteBoi 2.x (target/byteboi-2), from retro-go's byteboi-rev1 target. Changes: DIO flash (no QIO), the PSRAM cache
-# workaround (the chip revision is unknown), and its own bootloader and partition table: standalone firmware.
+# workaround (the chip revision is unknown), and its own bootloader and partition table: a whole flash image.
 # PSRAM: the ByteBoi has an ESP-WROOM-32 with an external Lyontek LY68L6400 (64 Mbit, 3.3 V QSPI, the chip of early
 # ESP32-WROVER modules) on the WROVER pins (CS GPIO16, CLK GPIO17: ESP-IDF's defaults). At 80 MHz (flash must be at
 # 80 MHz too) a 64 Mbit chip needs no SPI host; NO_HOST makes a 32 Mbit one abort at boot rather than take SPI3,
@@ -139,7 +139,7 @@ CONFIG_LOG_COLORS=y
 #
 # Misc
 #
-# Standalone: our own bootloader (tools/build.sh builds it) and partition table (partitions.csv)
+# A whole flash image: our own bootloader (tools/build.sh builds it) and partition table (partitions.csv)
 CONFIG_APP_BUILD_BOOTLOADER=y
 
 #

@@ -15,8 +15,7 @@
 static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x3FF5A078 & 0x7F; }
 #define BYTEBOI_REV_2_6 (byteboi_revision() == 2)
 
-// Standalone firmware: Doom is the only app, so "exit" restarts it (back to its WAD picker)
-#define RG_APP_LAUNCHER             "prboom-go"
+// Apps: retro-go's launcher (its default RG_APP_LAUNCHER), retro-core, prboom-go and gwenesis (partitions.csv)
 #define RG_UPDATER_ENABLE           0
 
 // Storage: v2.0 has the SD card on SPI (CS on GPIO2), v2.6 on the native SDMMC slot 1 in 1-bit mode (CLK GPIO14,

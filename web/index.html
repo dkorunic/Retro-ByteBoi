@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ByteBoi-Doom: install</title>
-<meta name="description" content="Flash ByteBoi-Doom, Doom and Doom II for the CircuitMess ByteBoi, from the browser.">
+<title>Retro-ByteBoi: install</title>
+<meta name="description" content="Flash Retro-ByteBoi, Doom, Doom II and retro-go's emulators for the CircuitMess ByteBoi, from the browser.">
 <!-- ESP Web Tools (built on Espressif's esptool-js), served from this site by web/build.sh -->
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <style>
@@ -31,7 +31,7 @@
 </head>
 <body>
 <main>
-  <h1>ByteBoi-Doom: Doom on the CircuitMess ByteBoi</h1>
+  <h1>Retro-ByteBoi: Doom and retro-go on the CircuitMess ByteBoi</h1>
   <p class="sub">Doom, Doom II and other Doom WADs on a ByteBoi 2.0 or 2.6, with the WADs on its SD card, flashed
     straight from your browser. Version <span id="version">…</span>.</p>
 
@@ -63,8 +63,10 @@
 roms/doom/DOOM2.WAD    Doom II
 roms/doom/...          TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)</pre>
     <p style="margin-bottom:0">No Doom of your own? <a href="https://freedoom.github.io/">Freedoom</a>'s
-      <code>freedoom1.wad</code> and <code>freedoom2.wad</code> are free. At power-on a file picker lists the WADs;
-      savegames go to <code>retro-go/saves/doom/</code> on the card.</p>
+      <code>freedoom1.wad</code> and <code>freedoom2.wad</code> are free. After flashing, retro-go's launcher lists
+      the WADs in its DOOM tab; savegames go to <code>retro-go/saves/doom/</code> on the card. The launcher's
+      emulators (NES, Game Boy, SNES, Master System, Game Gear, ColecoVision, PC Engine, Lynx, Game &amp; Watch,
+      Mega Drive) read their ROMs from <code>roms/nes</code>, <code>roms/gb</code>, ... <code>roms/md</code>.</p>
   </div>
 
   <div class="card">
@@ -83,7 +85,7 @@ roms/doom/...          TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)</pre>
       and games.</p>
     <p style="margin-bottom:0">To go back, back up the stock firmware with esptool before installing, as
       described in the project's README, and write that back. Source, other ways to flash and the backup steps:
-      <a href="https://github.com/dkorunic/ByteBoi-Doom">github.com/dkorunic/ByteBoi-Doom</a>.
+      <a href="https://github.com/dkorunic/Retro-ByteBoi">github.com/dkorunic/Retro-ByteBoi</a>.
       Built on <a href="https://github.com/ducalex/retro-go">retro-go</a> and PrBoom (GPL v2).</p>
   </div>
 </main>

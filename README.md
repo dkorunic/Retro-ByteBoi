@@ -1,10 +1,15 @@
-# Doom for CircuitMess ByteBoi
+# Retro-ByteBoi
 
-Standalone firmware that runs Doom, Doom II and other Doom WADs on a CircuitMess ByteBoi 2.x (hardware
-revisions 2.0 and 2.6), with the WAD files on the SD card. ByteBoi v1.0 and v1.1 aren't supported (other pins,
+retro-go firmware for the CircuitMess ByteBoi 2.x (hardware revisions 2.0 and 2.6), centred on Doom: it runs Doom,
+Doom II and other Doom WADs, with the WAD files on the SD card. ByteBoi v1.0 and v1.1 aren't supported (other pins,
 display and battery circuit): on one, the firmware says so and switches off. It is [retro-go](https://github.com/ducalex/retro-go)'s
 Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 picture, sound effects and music
 (OPL emulation) on the ByteBoi's speaker, savegames on the SD card.
+
+retro-go's launcher and emulators come with it, as in retro-go's own ByteBoi target: NES, Game Boy and Game Boy
+Color, SNES (slow), Master System, Game Gear, ColecoVision, PC Engine, Atari Lynx and Game & Watch (`retro-core`),
+and Mega Drive / Genesis (`gwenesis`). The features below are Doom's; the emulators have retro-go's own (save
+states, its menus), not auto-sleep, the battery shutdown or resume.
 
 - **Auto-sleep**: after 5 minutes without input (the screen dims 10 s before) the ByteBoi powers off as its stock
   firmware does: switch it off and on to start again. Off, 1, 5, 15 or 30 minutes in retro-go's options (C + Up),
@@ -12,7 +17,7 @@ Doom (PrBoom 2.5.0, `prboom-go`) built for a new ByteBoi 2.x target: 320x240 pic
 - **Battery**: below 15% a red battery blinks in the top-right corner; when it's empty the ByteBoi says so and
   powers off (at boot too). Neither while charging.
 - **Resume**: a game in progress when it auto-sleeps or the battery runs out is saved and resumes at the next
-  power-on, once, straight into it (no WAD picker). Switching off with the power switch cuts power at once, so
+  power-on, once, straight into it. Switching off with the power switch cuts power at once, so
   that game isn't saved: use Doom's own save for that.
 - **Saves survive power cuts**: switched off while a save is being written, the slot keeps its previous save.
 
@@ -37,26 +42,26 @@ esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-stock.bin       
 
 ## Flash
 
-The easiest way is the [browser installer](https://dkorunic.github.io/ByteBoi-Doom/) (ESP Web Tools, built on
+The easiest way is the [browser installer](https://dkorunic.github.io/Retro-ByteBoi/) (ESP Web Tools, built on
 Espressif's esptool-js; desktop Chrome, Edge or Opera). It flashes the latest release. "Erase device" is
 optional: savegames and settings are on the SD card. It can't back up the stock firmware: do that first with
 esptool, above.
 
-Every `v*` tag also gets a [release](https://github.com/dkorunic/ByteBoi-Doom/releases) with two files built by CI:
-
-- `byteboi-doom.bin`: the whole flash image (bootloader, partition table, firmware), written at `0x0`.
-- `byteboi-doom-app.bin`: the firmware alone, written at `0x10000`, to update it.
+Every `v*` tag also gets a [release](https://github.com/dkorunic/Retro-ByteBoi/releases) with
+`retro-byteboi.bin`, built by CI: the whole flash image (bootloader, partition table, launcher and apps), written
+at `0x0`, to install and to update:
 
 ```shell
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-doom.bin            # first install
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x10000 byteboi-doom-app.bin    # update
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 retro-byteboi.bin
 ```
 
 The port is `COMx` on Windows and `/dev/cu.usbserial-...` (or `/dev/cu.wchusbserial...`) on macOS.
 
 ## SD card
 
-FAT32. Put the WAD files in `roms/doom/` (create the folders):
+FAT32. Put the WAD files in `roms/doom/` (create the folders), other systems' ROMs in the launcher's folders
+(`roms/nes`, `roms/gb`, `roms/gbc`, `roms/snes`, `roms/sms`, `roms/gg`, `roms/col`, `roms/pce`, `roms/lnx`,
+`roms/gw`, `roms/md`):
 
 ```
 roms/doom/DOOM.WAD        Doom (registered or Ultimate; DOOM1.WAD shareware also works)
@@ -64,8 +69,9 @@ roms/doom/DOOM2.WAD       Doom II
 roms/doom/...             TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .zip)
 ```
 
-At power-on a file picker lists them; picking a PWAD then asks for its IWAD. Savegames go to
-`retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
+After flashing, the ByteBoi starts in retro-go's launcher: its DOOM tab lists them; picking a PWAD then asks for
+its IWAD. Later power-ons go straight back to the last game started, and quitting it (retro-go's menu) returns to
+the launcher. Savegames go to `retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
 
 ### Finding PWADs
 
@@ -95,11 +101,12 @@ usually says what it needs ("Advanced engine needed", "Source port"): pick one t
 | B (hold) | run; with left/right: strafe; back in menus |
 | C | use (doors, switches) |
 | C + A | next weapon |
-| C + B | Doom menu (new game, save, load, options); held: retro-go menu (quit to the WAD picker, ...) |
+| C + B | Doom menu (new game, save, load, options); held: retro-go menu (quit to the launcher, ...) |
 | C + Up | retro-go options (volume, brightness, gamma boost, auto sleep) |
 
 C is "use", the most frequent action after firing, so it works while walking; the rarer actions are combinations
-with it (pressing C first just "uses" briefly).
+with it (pressing C first just "uses" briefly). In the launcher and the emulators the same keys are retro-go's: C
+is START, C + A SELECT, C + B MENU (retro-go's menu) and C + Up OPTION.
 
 ## First test
 
@@ -131,17 +138,18 @@ Needs ESP-IDF 5.x (built with v5.4.1; retro-go supports 4.4-5.3 officially), `pa
 ```shell
 git clone --recursive <this repo>     # or: git submodule update --init
 . ~/esp/esp-idf/export.sh
-tools/build.sh                        # -> build/byteboi-doom.bin, the whole flash image
+tools/build.sh                        # -> build/retro-byteboi.bin, the whole flash image
 ```
 
 - `retro-go/`: git submodule, left untouched. `tools/build.sh` copies it to `build/retro-go/`, adds the
   `target/byteboi-2` target and applies `patches/*.diff` in order without fuzz (a patch that no longer fits
-  fails the build), then builds `prboom-go` and a bootloader with retro-go's `rg_tool.py` and merges them
-  with `partitions.csv`.
+  fails the build), then builds the apps `partitions.csv` lists (`launcher`, `retro-core`, `prboom-go`,
+  `gwenesis`) and a bootloader with retro-go's `rg_tool.py` and merges them with `partitions.csv`, each app at its
+  partition's offset (the build fails when one outgrows its partition).
 - `target/byteboi-2/`: the retro-go target (pins and settings from CircuitMess's ByteBoi-Library).
 - `patches/`, each with a header that says why:
-  - 01-04: the target's registration, run-time choice of SD interface (SPI or SDMMC), a WAD picker for
-    standalone firmware (retro-go's Doom normally gets the file from retro-go's launcher), and the renderer's
+  - 01-04: the target's registration, run-time choice of SD interface (SPI or SDMMC), a WAD picker when Doom
+    starts without a file (from the time Doom was the only app; the launcher passes one), and the renderer's
     hot functions in internal RAM.
   - 05-09: engine bugs the PC smoke test found, all bad reads: patch headers read misaligned
     from the embedded `prboom.wad`, a flag defined as 1 byte but read as 4, the sky and wall renderers reading
@@ -192,14 +200,14 @@ PrBoom idioms that touch valid memory are exempted per file in `tools/smoke_test
 
 CI (`.github/workflows/build.yml`) runs the smoke test on every push and pull request, then builds the firmware
 with `tools/build.sh` in the `espressif/idf:v5.4.1` image; on `v*` tags it attaches both images to a release and
-deploys the browser installer to GitHub Pages. `web/build.sh <dir> <byteboi-doom.bin> <version>` assembles that
+deploys the browser installer to GitHub Pages. `web/build.sh <dir> <retro-byteboi.bin> <version>` assembles that
 site (the page, the whole image, ESP Web Tools from npm checked against a pinned hash). Pages must be set to
 "GitHub Actions" and the `github-pages` environment must allow `v*` tags (by default it only allows the default
 branch):
 
 ```shell
-gh api -X POST repos/dkorunic/ByteBoi-Doom/pages -f build_type=workflow
-gh api -X POST repos/dkorunic/ByteBoi-Doom/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
+gh api -X POST repos/dkorunic/Retro-ByteBoi/pages -f build_type=workflow
+gh api -X POST repos/dkorunic/Retro-ByteBoi/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag
 ```
 
 Dependabot keeps the SHA-pinned actions and the retro-go submodule current; a retro-go update that a patch no
@@ -214,7 +222,9 @@ longer fits fails its pull request's CI.
   work, and a game in progress resumes after an auto-sleep or an empty battery.
 - Resuming after the power switch: it cuts power at once, so the game in progress isn't saved. Save in Doom first,
   or let it auto-sleep.
-- Auto-sleep while retro-go's menus or the WAD picker are open: only idle time in Doom counts.
+- Auto-sleep while retro-go's menus are open in Doom: only idle time in the game counts.
+- Auto-sleep, the battery warning and shutdown, and resume in the launcher and the emulators: they are Doom's
+  (patch 11). There retro-go shows its battery level; switch off with the power switch.
 - The battery warning and shutdown on an ESP32 without ADC calibration in eFuse (logged at boot): its reading
   could be off by most of the battery's range. CircuitMess's factory test rejects such ByteBoi 2.x units.
 

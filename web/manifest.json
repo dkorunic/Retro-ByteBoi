@@ -1,12 +1,12 @@
 {
-  "name": "ByteBoi-Doom (Doom and Doom II for CircuitMess ByteBoi)",
+  "name": "Retro-ByteBoi (Doom, Doom II and retro-go's emulators for CircuitMess ByteBoi)",
   "version": "dev",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
-        { "path": "byteboi-doom.bin", "offset": 0 }
+        { "path": "retro-byteboi.bin", "offset": 0 }
       ]
     }
   ]

@@ -1,4 +1,4 @@
-ByteBoi-Doom: the auto-sleep time as a setting, as the stock firmware's "Auto shutdown": Off, 1, 5, 15 or 30
+Retro-ByteBoi: the auto-sleep time as a setting, as the stock firmware's "Auto shutdown": Off, 1, 5, 15 or 30
 minutes without input, 5 by default (stock: Off; patch 11 had a fixed 2), in retro-go's options menu (C + Up),
 stored with retro-go's settings. The screen still dims 10 s before.
 
@@ -8,9 +8,9 @@ stored with retro-go's settings. The screen still dims 10 s before.
      //
  }
  
--// ByteBoi-Doom power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after 2 minutes without input (the
+-// Retro-ByteBoi power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after 2 minutes without input (the
 -// screen dims 10 s before), a blinking battery below 15% and a shutdown when it's empty, both unless charging.
-+// ByteBoi-Doom power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after some minutes without input (the
++// Retro-ByteBoi power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after some minutes without input (the
 +// screen dims 10 s before; a setting, patch 18), a blinking battery below 15% and a shutdown when it's empty, both unless charging.
  // Sleep is the ByteBoi's power-off, as ByteBoi-Library's shutdown(): deep sleep with no wake-up source until the
  // power switch cycles. Before it, a game in progress is saved and resumes at the next power-on, once.

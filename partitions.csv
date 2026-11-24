@@ -1,5 +1,12 @@
-# Standalone firmware, 4 MB flash: Doom is the only app. WADs and saves live on the SD card.
-# Name,    Type, SubType, Offset,  Size
-nvs,       data, nvs,     0x9000,  0x6000,
-phy_init,  data, phy,     0xf000,  0x1000,
-prboom-go, app,  factory, 0x10000, 0x3F0000,
+# 4 MB flash: retro-go's launcher and apps, as its byteboi-rev1 target (launcher, retro-core, prboom-go, gwenesis).
+# The launcher is ota_0: what the bootloader starts with otadata blank, after flashing the whole image; retro-go then
+# boots the last app it started. tools/build.sh builds the app rows and places each at its offset. WADs, ROMs and
+# saves live on the SD card. Sizes: the apps' builds plus room to grow (in 64 KB, as app partitions are aligned).
+# Name,    Type, SubType, Offset,   Size
+nvs,        data, nvs,     0x9000,   0x4000,
+otadata,    data, ota,     0xd000,   0x2000,
+phy_init,   data, phy,     0xf000,   0x1000,
+launcher,   app,  ota_0,   0x10000,  0x80000,
+retro-core, app,  ota_1,   0x90000,  0x140000,
+prboom-go,  app,  ota_2,   0x1d0000, 0x100000,
+gwenesis,   app,  ota_3,   0x2d0000, 0x130000,

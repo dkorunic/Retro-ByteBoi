@@ -1,4 +1,4 @@
-ByteBoi-Doom: two out-of-bounds trig table reads in the wall renderer (UBSan in the PC tools):
+Retro-ByteBoi: two out-of-bounds trig table reads in the wall renderer (UBSan in the PC tools):
 - R_ScaleFromGlobalAngle held its angles in ints (linuxdoom: angle_t), so an angle of 180 degrees or more was
   negative and >> ANGLETOFINESHIFT gave a negative finesine index, up to 16 KB before the table. Unsigned as in
   linuxdoom: the same result for the angles that were in range.
