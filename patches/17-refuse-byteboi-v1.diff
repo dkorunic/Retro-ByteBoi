@@ -1,23 +1,26 @@
 Retro-ByteBoi: refuse ByteBoi v1.x. The hardware revision in eFuse (byteboi_revision(), as CircuitOS
 HWRevision::get()) is 1 on v2.0 and 2 on v2.6; anything else is a v1.x to ByteBoi-Library, with other pins, an I/O
-expander and another display on v1.0, and other battery maths. Right after retro-go's init, before the battery,
-resume or WAD picker: the reason on screen for 10 s (v1.1 has v2.0's display, v1.0 shows nothing, the serial log
-has it too), then power-off.
+expander and another display on v1.0, and other battery maths. At the end of retro-go's init, in every app (the
+launcher is the first to start after flashing): the reason on screen for 10 s (v1.1 has v2.0's display, v1.0 shows
+nothing, the serial log has it too), then deep sleep.
 
---- a/prboom-go/main/main.c
-+++ b/prboom-go/main/main.c
-@@ -711,6 +711,14 @@
-     gpio_hold_dis(RG_GPIO_SND_AMP_ENABLE);
-     gpio_deep_sleep_hold_dis();
-     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
-+    if (byteboi_revision() != 1 && byteboi_revision() != 2) // 2.0 and 2.6 only, as ByteBoi-Library's initVer
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -534,6 +534,17 @@
+     update_memory_statistics();
+     RG_LOGI("Available memory: %d/%d + %d/%d", statistics.freeMemoryInt / 1024, statistics.totalMemoryInt / 1024,
+             statistics.freeMemoryExt / 1024, statistics.totalMemoryExt / 1024);
++#ifdef RG_TARGET_BYTEBOI_2
++    // Retro-ByteBoi: 2.0 and 2.6 only (as ByteBoi-Library's initVer), in every app: the launcher starts first
++    if (byteboi_revision() != 1 && byteboi_revision() != 2)
 +    {
 +        RG_LOGE("ByteBoi hardware revision %d: not supported\n", byteboi_revision());
 +        rg_gui_draw_message("This ByteBoi (hardware revision %d) isn't supported:\nRetro-ByteBoi runs on ByteBoi 2.0 and 2.6.",
 +                            byteboi_revision());
 +        rg_usleep(10000000);
-+        power_off(NULL);
++        rg_system_sleep();
 +    }
-     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
-     battery_trusted = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
-                       esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK;
++#endif
+     RG_LOGI("Retro-Go ready.\n\n");
+ 
+     return &app;

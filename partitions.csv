@@ -1,6 +1,6 @@
 # 4 MB flash: retro-go's launcher and apps, as its byteboi-rev1 target (launcher, retro-core, prboom-go, gwenesis).
 # The launcher is ota_0: what the bootloader starts with otadata blank, after flashing the whole image; retro-go then
-# boots the last app it started. tools/build.sh builds the app rows and places each at its offset. WADs, ROMs and
+# boots the last app it started (the launcher's "Startup: Last game", its default). tools/build.sh builds the app rows and places each at its offset. WADs, ROMs and
 # saves live on the SD card. Sizes: the apps' builds plus room to grow (in 64 KB, as app partitions are aligned).
 # Name,    Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x4000,

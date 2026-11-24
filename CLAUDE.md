@@ -40,7 +40,7 @@ symbols/strings for what a change is meant to do.
   14/15/2) and the shift register's clock/load pins (2.0: 15/0; 2.6: 22/19). `byteboi_revision()` reads the
   revision CircuitMess burns into eFuse BLK3 word 0, bits 0-6 (checked against CircuitOS `HWRevision::get()`:
   `REG_GET_FIELD(EFUSE_BLK3_RDATA0_REG, EFUSE_ADC1_TP_LOW)`, mask 0x7F shift 0; 1 = v2.0, 2 = v2.6, anything else
-  is v1.x to ByteBoi-Library and is refused at boot, patch 17), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
+  is v1.x to ByteBoi-Library and is refused at boot in every app, `rg_system_init`'s end, patch 17), so pin macros are run-time expressions (fine where retro-go only passes them to functions) and
   `RG_STORAGE_USE_SDMMC()` picks the SD path (patch 02).
 - `target/byteboi-2/sdkconfig`: the only `SDKCONFIG_DEFAULTS` (from retro-go's byteboi-rev1). ESP-IDF reads it
   only when it creates the app's `sdkconfig`, so `tools/build.sh` deletes that when the target's is newer;
@@ -58,8 +58,11 @@ symbols/strings for what a change is meant to do.
   prboom-go, gwenesis; otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). Builds
   (debug, as retro-go's default): launcher 434 KB, retro-core 994 KB, prboom-go 823 KB, gwenesis 970 KB; fmsx (MSX,
   641 KB) would leave no room to grow. retro-go switches apps through otadata and keeps booting the last one
-  started, with its file (`retro-go/config/boot.json`); "quit" goes to `RG_APP_LAUNCHER` (retro-go's default,
-  "launcher"). Patch 03's WAD picker is left from when Doom was the only app: now only for a start without a file.
+  started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
+  start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
+  in-memory values: rewriting them needs `rg_settings_delete` first, or nothing is marked changed). Doom's
+  `store_resume` then makes Doom the next boot once more (patch 21). "Quit" goes to `RG_APP_LAUNCHER` (retro-go's
+  default, "launcher"). Patch 03's WAD picker is left from when Doom was the only app: now only for a start without a file.
   The target config.h is included by every app (snes9x, nofrendo, ...): no SoC headers in it (`soc/soc.h`'s
   BIT0..BIT31 broke snes9x's `BIT16()`), and `#pragma once` (nofrendo includes `config.h` twice).
 - PC tools: `tools/pc_platform.c` is PrBoom's `I_*` layer mirroring `prboom-go/main/main.c` (320x240, palette via
@@ -84,8 +87,10 @@ symbols/strings for what a change is meant to do.
   ignored, and without eFuse ADC calibration (`battery_trusted`) battery handling is off: retro-go's 1100 mV
   default reference is ~±400 mV at the battery, against a 450 mV range. v2.6's battery reference switch (GPIO32;
   v2.0's GPIO32 is SD MOSI) is driven low in `RG_CUSTOM_PLATFORM_INIT` (target config.h). `power_off()` mirrors ByteBoi-Library `shutdown()`
-  (backlight/amp held off, no wake source, RTC domains off) then `rg_system_sleep()`; `app_main` releases the
-  holds. Resume: `store_resume()` saves with `G_SaveGameNow(99)` (patch 10: `G_SaveGame` waits for a tic that
+  (backlight/amp held off, no wake source, RTC domains off) then `rg_system_sleep()`; `RG_CUSTOM_PLATFORM_INIT`
+  releases the holds in every app (the next boot may be the launcher's; patch 21). `rg_system_sleep` waits at most
+  1 s for the keys' release (patch 21; restart and halt still wait forever: a key held at a reset starts recovery
+  mode, `RG_RECOVERY_BTN` is any key). Resume: `store_resume()` saves with `G_SaveGameNow(99)` (patch 10: `G_SaveGame` waits for a tic that
   never comes) and writes `retro-go/saves/doom/resume.txt` (IWAD, PWAD or "", save path) after the save; boot
   removes the record before using it (resume once; a crash while loading doesn't loop), skips the picker and
   passes `-loadgame 99`. The smoke test's resume-store/resume-load cover the engine part.

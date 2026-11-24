@@ -98,7 +98,12 @@ static inline int byteboi_revision(void) { return *(volatile const unsigned *)0x
 // v2.6: GPIO32 switches a reference voltage onto the battery pin for calibration (ByteBoi-Library Pin::RefEn, low in
 // BatteryService::begin); undriven it may float on, and GPIO36 reads the reference, not the battery. On v2.0 GPIO32
 // is the SD card's MOSI (its RefEn, GPIO35, is input-only). Run by rg_system_init before the peripherals.
+// Also releases the backlight and amplifier pins Doom's power-off holds through deep sleep (latched after a reset
+// otherwise), in every app: the next boot may be the launcher's.
 #define RG_CUSTOM_PLATFORM_INIT()                     \
+    gpio_hold_dis(RG_GPIO_LCD_BCKL);                  \
+    gpio_hold_dis(RG_GPIO_SND_AMP_ENABLE);            \
+    gpio_deep_sleep_hold_dis();                       \
     if (BYTEBOI_REV_2_6)                              \
     {                                                 \
         gpio_set_direction(GPIO_NUM_32, GPIO_MODE_OUTPUT);\

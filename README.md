@@ -70,8 +70,8 @@ roms/doom/...             TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .
 ```
 
 After flashing, the ByteBoi starts in retro-go's launcher: its DOOM tab lists them; picking a PWAD then asks for
-its IWAD. Later power-ons go straight back to the last game started, and quitting it (retro-go's menu) returns to
-the launcher. Savegames go to `retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
+its IWAD. Later power-ons go straight back to the last game started (the launcher's "Startup" option, "Last game"
+by default; "Launcher" starts in the launcher), and quitting it (retro-go's menu) returns to the launcher. Savegames go to `retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
 
 ### Finding PWADs
 
@@ -162,11 +162,16 @@ tools/build.sh                        # -> build/retro-byteboi.bin, the whole fl
     next tic is counted as waiting in `BUSY`.
   - 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
     `<name>.bak` until the new one is in place, and put back from it when needed.
-  - 17: the hardware revision in eFuse checked at boot: anything but 2.0 or 2.6 is refused with a message.
+  - 17: the hardware revision in eFuse checked at boot, in every app: anything but 2.0 or 2.6 is refused with a
+    message.
   - 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
   - 19: with all 8 sound channels busy, a new sound replaces the oldest one, not always channel 0's.
   - 20: from a second review: dimming and undimming the screen no longer stall the game for up to half a second,
     and Doom's argument list has room to spare.
+  - 21: from a review of the multi-app firmware: with the launcher's "Startup: Launcher" a game stored at an
+    auto-sleep resumes at the next power-on (it waited for a later Doom start, with any WAD); every app releases
+    the screen and speaker pins Doom's power-off holds (target config.h); a key held down no longer keeps the
+    ByteBoi on after an empty battery's power-off.
 
 PSRAM runs at 80 MHz (the ByteBoi's Lyontek LY68L6400 is 64 Mbit), and the renderer's per-pixel and
 per-column code runs from internal RAM rather than through the cache it shares with PSRAM.
