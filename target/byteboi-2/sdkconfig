@@ -112,7 +112,10 @@ CONFIG_FATFS_USE_FASTSEEK=y
 #
 # FreeRTOS
 #
-CONFIG_FREERTOS_HZ=100
+# 1 kHz, not retro-go's 100: rg_usleep only yields for a tick or more and spins below that, so at 100 Hz every wait
+# under 10 ms was a busy loop, e.g. Doom's wait for its next 28.6 ms tic (patch 15). The tick interrupt costs a little
+# CPU in every app; their waits idle more too. Everything in retro-go converts with pdMS_TO_TICKS / RG_TICK_RATE.
+CONFIG_FREERTOS_HZ=1000
 CONFIG_FREERTOS_CHECK_STACKOVERFLOW_NONE=n
 CONFIG_FREERTOS_CHECK_STACKOVERFLOW_PTRVAL=y
 CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=n

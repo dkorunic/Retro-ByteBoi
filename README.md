@@ -132,8 +132,8 @@ Every second the serial log prints retro-go's statistics, e.g.
 
 - `R:p+f` is the frames shown per second (partial + full screen updates), at most 35: Doom's tic rate, which
   the game itself keeps whatever the frame rate (`S`: tics run without a frame drawn).
-- `BUSY` is the Doom task's load: the share of time not spent waiting for the next tic (that wait is a busy
-  loop, as retro-go's 100 Hz scheduler tick is too coarse to sleep in, so it isn't idle power). Near 100% with `R`
+- `BUSY` is the Doom task's load: the share of time not spent waiting for the next tic (that wait is mostly
+  asleep: the firmware runs FreeRTOS at 1 kHz, not retro-go's 100 Hz, which was too coarse to sleep in). Near 100% with `R`
   under 35 means the frame rate is limited by the CPU, the PSRAM cache or the display's SPI transfer.
 
 ## Build
@@ -164,7 +164,7 @@ tools/build.sh                        # -> build/retro-byteboi.bin, the whole fl
     meaningful `BUSY`.
   - 13-15: from a review of the device code: the SDMMC lines' internal pull-ups (v2.6's SD data line has no
     external one), a save whose final write to the card failed no longer counts as saved, and the wait for the
-    next tic is counted as waiting in `BUSY`.
+    next tic sleeps (with the target's 1 kHz FreeRTOS tick) and is counted as waiting in `BUSY`.
   - 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
     `<name>.bak` until the new one is in place, and put back from it when needed.
   - 17: the hardware revision, read at boot as ByteBoi-Library does (eFuse; for a v1.x, whether v1.0's I/O

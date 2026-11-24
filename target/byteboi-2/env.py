@@ -7,3 +7,10 @@ IDF_TARGET = "esp32"
 FW_FORMAT = "none"
 # As byteboi-rev1 (tools/build.sh builds the apps partitions.csv lists and assembles the flash image)
 DEFAULT_APPS = "launcher retro-core prboom-go gwenesis"
+
+# Always a release build (RG_BUILD_RELEASE=1: info-level logging, debug and verbose logs compiled out), also for
+# rg_tool's "build" command, which tools/build.sh uses: "release" would also clean every app first and assemble an
+# image of its own. This file runs after rg_tool defines build_app and before it builds.
+_rg_build_app = build_app
+def build_app(app, device_type, with_profiling=False, no_networking=False, is_release=False):
+    _rg_build_app(app, device_type, with_profiling, no_networking, True)

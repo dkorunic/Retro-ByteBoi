@@ -66,7 +66,8 @@ symbols/strings for what a change is meant to do.
   keep it so. Not measured on the device yet.
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
   prboom-go, gwenesis; otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). Builds
-  (debug, as retro-go's default): launcher 440 KB, retro-core 1001 KB, prboom-go 823 KB, gwenesis 976 KB (retro-core's IRAM: ~3 KB left); fmsx (MSX,
+  (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
+  compiled out): launcher 440 KB, retro-core 1000 KB, prboom-go 823 KB, gwenesis 976 KB (retro-core's IRAM: ~3 KB left); fmsx (MSX,
   641 KB) would leave no room to grow. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
@@ -105,8 +106,9 @@ symbols/strings for what a change is meant to do.
   removes the record before using it (resume once; a crash while loading doesn't loop), skips the picker and
   passes `-loadgame 99`. The smoke test's resume-store/resume-load cover the engine part.
 - Statistics (patch 12): retro-go's per-second `STATS` line at info level; `BUSY` excludes `I_uSleep` time
-  (patch 11), including `TryRunTics`' spin waiting for the next tic (patch 15: `I_uSleep(100)`, still a busy wait;
-  real sleeps would need a finer FreeRTOS tick than retro-go's 100 Hz), `R:p+f` = frames shown per second (max 35).
+  (patch 11), including `TryRunTics`' spin waiting for the next tic (patch 15: `I_uSleep(2000)`; the target's
+  `CONFIG_FREERTOS_HZ=1000`, not retro-go's 100, lets `rg_usleep` sleep whole 1 ms ticks and spin the rest: most of
+  the wait idles, the next tic is seen at most 2 ms late; every app gets the finer tick), `R:p+f` = frames shown per second (max 35).
 - Buffers in `app_main` and on the power-off path are static: `D_DoomMain` never returns, and the main task's
   8 KB stack is retro-go's minimum. Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap.
   In PrBoom's sources `malloc`/`realloc`/`free` are `Z_*` macros (`z_zone.h`): never NULL; when memory runs out
