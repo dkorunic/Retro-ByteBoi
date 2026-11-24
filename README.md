@@ -61,8 +61,7 @@ The port is `COMx` on Windows and `/dev/cu.usbserial-...` (or `/dev/cu.wchusbser
 ## SD card
 
 FAT32. Put the WAD files in `roms/doom/` (create the folders), other systems' ROMs in the launcher's folders
-(`roms/nes`, `roms/gb`, `roms/gbc`, `roms/snes`, `roms/sms`, `roms/gg`, `roms/col`, `roms/pce`, `roms/lnx`,
-`roms/gw`, `roms/md`):
+(see [Emulator ROMs](#emulator-roms)):
 
 ```
 roms/doom/DOOM.WAD        Doom (registered or Ultimate; DOOM1.WAD shareware also works)
@@ -73,6 +72,38 @@ roms/doom/...             TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .
 After flashing, the ByteBoi starts in retro-go's launcher: its DOOM tab lists them; picking a PWAD then asks for
 its IWAD. Later power-ons go straight back to the last game started (the launcher's "Startup" option, "Last game"
 by default; "Launcher" starts in the launcher), and quitting it (retro-go's menu) returns to the launcher. Savegames go to `retro-go/saves/doom/`, retro-go's settings to `retro-go/config/`.
+
+### Emulator ROMs
+
+The launcher has a tab per system, listing the files in its folder under `roms/` (subfolders work too):
+
+| Folder       | System                  | Files                     | App          |
+|--------------|-------------------------|---------------------------|--------------|
+| `roms/nes`   | NES / Famicom           | `.nes .fc .fds .nsf .zip` | `retro-core` |
+| `roms/snes`  | Super Nintendo (slow)   | `.smc .sfc .zip`          | `retro-core` |
+| `roms/gb`    | Game Boy                | `.gb .gbc .zip`           | `retro-core` |
+| `roms/gbc`   | Game Boy Color          | `.gbc .gb .zip`           | `retro-core` |
+| `roms/gw`    | Game & Watch            | `.gw` (packed, see below) | `retro-core` |
+| `roms/sms`   | Master System, SG-1000  | `.sms .sg .zip`           | `retro-core` |
+| `roms/gg`    | Game Gear               | `.gg .zip`                | `retro-core` |
+| `roms/md`    | Mega Drive / Genesis    | `.md .gen .bin .zip`      | `gwenesis`   |
+| `roms/col`   | ColecoVision            | `.col .rom .zip`          | `retro-core` |
+| `roms/pce`   | PC Engine               | `.pce .zip`               | `retro-core` |
+| `roms/lnx`   | Atari Lynx              | `.lnx .zip`               | `retro-core` |
+
+- A `.zip` must hold exactly one ROM, and large ROMs may not fit in memory zipped.
+- **Game & Watch** is the only system whose ROMs need conversion. Pack the original MAME artwork and ROM with
+  [LCD-Game-Shrinker](https://github.com/bzhxx/LCD-Game-Shrinker) into a `.gw` file (DNA64 wrote a
+  [tutorial](https://gist.github.com/DNA64/16fed499d6bd4664b78b4c0a9638e4ef)). The other systems take plain ROM
+  dumps.
+- Optional BIOS files go in `retro-go/bios/`:
+  - `gb_bios.bin` and `gbc_bios.bin`: the Game Boy boot screens;
+  - `fds_bios.bin`: needed for Famicom Disk System (`.fds`) images.
+- Saves and save states go to `retro-go/saves/<system>/`.
+- Cover art (optional) goes to `romart/<system>/`.
+
+[retro-go's README](https://github.com/ducalex/retro-go#readme) has more: cover art naming, the Game Boy's SRAM
+saves, the emulators' options.
 
 ### Finding PWADs
 
