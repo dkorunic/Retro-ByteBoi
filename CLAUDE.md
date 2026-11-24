@@ -66,7 +66,7 @@ symbols/strings for what a change is meant to do.
   keep it so. Not measured on the device yet.
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
   prboom-go, gwenesis; otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). Builds
-  (debug, as retro-go's default): launcher 434 KB, retro-core 994 KB, prboom-go 823 KB, gwenesis 970 KB; fmsx (MSX,
+  (debug, as retro-go's default): launcher 440 KB, retro-core 1001 KB, prboom-go 823 KB, gwenesis 976 KB (retro-core's IRAM: ~3 KB left); fmsx (MSX,
   641 KB) would leave no room to grow. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the

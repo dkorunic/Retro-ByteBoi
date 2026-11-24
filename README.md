@@ -111,8 +111,10 @@ is START, C + A SELECT, C + B MENU (retro-go's menu) and C + Up OPTION.
 
 ## First test
 
-Connect `idf.py monitor` (or any serial terminal at 115200) to see retro-go's log. Things that may need adjusting
-in `target/byteboi-2/config.h`, then `tools/build.sh` again:
+Connect `idf.py monitor` (or any serial terminal at 115200) to see retro-go's log. Two `E (gpio): GPIO number error`
+lines at every boot are expected: the display has no CS line (`RG_GPIO_LCD_CS` is `GPIO_NUM_NC`), and retro-go's
+start-up sets that pin up anyway. Things that may need adjusting in `target/byteboi-2/config.h`, then
+`tools/build.sh` again:
 
 - Picture rotated or mirrored: `RG_SCREEN_ROTATION` (try 0-7; v1.1 has its own value); red and blue swapped:
   `RG_SCREEN_RGB_BGR`.
