@@ -1,0 +1,16 @@
+Retro-ByteBoi: a game loaded from the menu during a title demo kept the demo's view player: Freedoom 2's
+DEMO2 is a co-op recording viewed as player 2, the save has player 1 only, so R_InterpolateView read
+players[1].mo, NULL (the PC soak's UBSan; a LoadProhibited on the ESP32). Upstream's: G_LoadGame already left
+the demo's netgame.
+--- a/prboom-go/components/prboom/g_game.c
++++ b/prboom-go/components/prboom/g_game.c
+@@ -1454,6 +1454,9 @@
+     // Don't stay in netgame state if loading single player save
+     // while watching multiplayer demo
+     netgame = false;
++    // Retro-ByteBoi: nor viewing a demo's other player (Freedoom 2's DEMO2 is player 2's): a save of one left
++    // players[1].mo NULL, the renderer's view
++    consoleplayer = displayplayer = 0;
+   }
+   command_loadgame = command;
+   R_SmoothPlaying_Reset(NULL); // e6y

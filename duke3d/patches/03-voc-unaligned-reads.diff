@@ -1,0 +1,63 @@
+--- a/Game/src/audiolib/multivoc.c
++++ b/Game/src/audiolib/multivoc.c
+@@ -66,6 +66,11 @@
+ // for the Mutex
+ #include <SDL.h>
+ 
++// Retro-ByteBoi: VOC blocks start at any byte. Little-endian reads a byte at a time: the ESP32 faults on (and a
++// PC only tolerates) a misaligned 16- or 32-bit load.
++#define READ_LE16(p) ((uint16_t)(((const uint8_t *)(p))[0] | ((const uint8_t *)(p))[1] << 8))
++#define READ_LE32(p) ((uint32_t)READ_LE16(p) | (uint32_t)READ_LE16((const uint8_t *)(p) + 2) << 16)
++
+ #define RoundFixed( fixedval, bits )            \
+         (                                       \
+           (                                     \
+@@ -594,7 +599,7 @@
+          }
+ 
+       blocktype = ( int )*ptr;
+-      blocklength = ( *( unsigned long * )( ptr + 1 ) ) & 0x00ffffff;
++      blocklength = READ_LE32( ptr + 1 ) & 0x00ffffff;
+       ptr += 4;
+ 
+       switch( blocktype )
+@@ -673,7 +678,7 @@
+             // Repeat begin
+             if ( voice->LoopEnd == NULL )
+                {
+-               voice->LoopCount = *( uint16_t * )ptr;
++               voice->LoopCount = READ_LE16( ptr );
+                voice->LoopStart = ptr + blocklength;
+                }
+             ptr += blocklength;
+@@ -706,7 +711,7 @@
+          case 8 :
+             // Extended block
+             voice->bits  = 8;
+-            tc = *( uint16_t * )ptr;
++            tc = READ_LE16( ptr );
+             packtype = *( ptr + 2 );
+             voicemode = *( ptr + 3 );
+             ptr += blocklength;
+@@ -715,10 +720,10 @@
+          case 9 :
+             // New sound data block
+ 
+-            samplespeed = *( unsigned long * )ptr;
++            samplespeed = READ_LE32( ptr );
+             BitsPerSample = ( unsigned )*( ptr + 4 );
+             Channels = ( unsigned )*( ptr + 5 );
+-            Format = ( unsigned )*( uint16_t * )( ptr + 6 );
++            Format = ( unsigned )READ_LE16( ptr + 6 );
+ 
+             if ( ( BitsPerSample == 8 ) && ( Channels == 1 ) &&
+                ( Format == VOC_8BIT ) )
+@@ -2569,7 +2574,7 @@
+    voice->wavetype    = VOC;
+    voice->bits        = 8;
+    voice->GetSound    = MV_GetNextVOCBlock;
+-   voice->NextBlock   = ptr + *( uint16_t  * )( ptr + 0x14 );
++   voice->NextBlock   = ptr + READ_LE16( ptr + 0x14 );
+    voice->DemandFeed  = NULL;
+    voice->LoopStart   = NULL;
+    voice->LoopCount   = 0;

@@ -1,0 +1,11 @@
+--- a/Game/src/premap.c
++++ b/Game/src/premap.c
+@@ -993,7 +993,7 @@
+     short i;
+ 
+     if(globalskillsound >= 0)
+-        while(Sound[globalskillsound].lock>=200);
++        while(Sound[globalskillsound].lock>=200) _idle(); // Retro-ByteBoi: polls the platform, the sound plays meanwhile
+     globalskillsound = -1;
+ 
+     waitforeverybody();

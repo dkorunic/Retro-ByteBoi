@@ -1,0 +1,78 @@
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -7432,7 +7432,7 @@
+                     case '7':
+                     case '8':
+                     case '9':
+-                        ud.warp_on = 2 + (*c) - '0';
++                        ud.warp_on = 2 + atol(c); // Retro-ByteBoi: also /10, the resume save (menues.c)
+                         break;
+                     case 'u':
+                     case 'U':
+@@ -8112,6 +8112,9 @@
+ 	return(initgroupfile(groupfilefullpath) != -1);
+ }
+ 
++// Retro-ByteBoi: the platform's power-off saves the game here, where the game's state is whole (port/port.h)
++void port_game_loop(void);
++
+ int main(int argc,char  **argv)
+ {
+     int32_t i, j;
+@@ -8485,6 +8488,7 @@
+ 	//The main game loop is here.
+     while ( !(ps[myconnectindex].gm&MODE_END) )
+     {
++        port_game_loop();
+     	sampletimer();
+         if( ud.recstat == 2 || ud.multimode > 1 || ( ud.show_help == 0 && (ps[myconnectindex].gm&MODE_MENU) != MODE_MENU ) )
+             if( ps[myconnectindex].gm&MODE_GAME )
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -217,6 +217,10 @@
+ }
+ 
+ 
++// Retro-ByteBoi: slot 10 is the resume save, written at a power-off and loaded at the next start (port/resume.c):
++// gameR.sav, not one of the menu's ten; its name isn't kept in ud.savegame (ten of them).
++static char resume_name[22] = "RESUME";
++
+ int loadplayer(int8_t spot)
+ {
+      short k,music_changed;
+@@ -249,7 +253,7 @@
+      else
+      {
+         fnptr = fn;
+-        fn[4] = spot + '0';
++        fn[4] = spot < 10 ? spot + '0' : 'R'; // Retro-ByteBoi: slot 10, gameR.sav
+      }
+ 
+      if ((fil = TCkopen4load(fnptr,0)) == -1) return(-1);
+@@ -304,7 +308,7 @@
+      if(numplayers > 1)
+          kdfread(&buf,19,1,fil);
+      else
+-         kdfread(&ud.savegame[spot][0],19,1,fil);
++         kdfread(spot < 10 ? &ud.savegame[spot][0] : resume_name,19,1,fil);
+ 
+      music_changed = (music_select != (ud.volume_number*11) + ud.level_number);
+ 
+@@ -583,7 +587,7 @@
+      else
+      {
+         fnptr = fn;
+-        fn[4] = spot + '0';
++        fn[4] = spot < 10 ? spot + '0' : 'R'; // Retro-ByteBoi: slot 10, gameR.sav
+      }
+ 
+ 
+@@ -606,7 +610,7 @@
+      dfwrite(&bv,4,1,fil);
+      dfwrite(&ud.multimode,sizeof(ud.multimode),1,fil);
+ 
+-         dfwrite(&ud.savegame[spot][0],19,1,fil);
++         dfwrite(spot < 10 ? &ud.savegame[spot][0] : resume_name,19,1,fil);
+          dfwrite(&ud.volume_number,sizeof(ud.volume_number),1,fil);
+      dfwrite(&ud.level_number,sizeof(ud.level_number),1,fil);
+          dfwrite(&ud.player_skill,sizeof(ud.player_skill),1,fil);

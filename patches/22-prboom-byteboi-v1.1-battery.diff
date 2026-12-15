@@ -1,0 +1,19 @@
+Retro-ByteBoi: ByteBoi v1.1 (patch 17 lets it run): its battery percentage (target config.h) is an estimate,
+ByteBoi-Library's fit to raw ADC counts carried over to retro-go's millivolts, so Doom's battery warning and shutdown
+stay off there, as on a chip without eFuse ADC calibration. retro-go's battery level still shows it.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -747,8 +747,10 @@
+ 
+     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
+-    battery_trusted = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
+-                      esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK;
++    // v1.1: its battery formula (target config.h) is an estimate, no ground for a warning or a shutdown
++    battery_trusted = byteboi_revision() != BYTEBOI_V1_1 &&
++                      (esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
++                       esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK);
+     if (!battery_trusted)
+         RG_LOGW("No ADC calibration in eFuse: battery warning and shutdown off\n");
+     for (int i = 0; i < 20 && !rg_input_read_battery().present; i++) // retro-go's input task reads it first

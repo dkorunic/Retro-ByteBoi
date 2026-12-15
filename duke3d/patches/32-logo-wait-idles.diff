@@ -1,0 +1,11 @@
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -7549,7 +7549,7 @@
+         
+ 	    totalclock = 0;
+ 	    while( totalclock < (120*7) && !KB_KeyWaiting() )
+-	        getpackets();
++	        { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop, and the buttons read: a key skips the logo
+ 	
+ 
+ 

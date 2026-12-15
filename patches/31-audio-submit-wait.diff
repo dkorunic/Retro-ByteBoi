@@ -1,0 +1,22 @@
+Retro-ByteBoi: rg_audio_submit gave up at once when the device lock was taken, logging "Failed to acquire lock!" and
+dropping the buffer: every retro-go menu's mute, and Speed's rate change, while a game's sound task submits (Duke's,
+Doom's). It waits up to 100 ms for the lock now, and checks the driver again inside it (rg_audio_deinit may have
+taken it down meanwhile, which a wait could otherwise run into).
+
+--- a/components/retro-go/rg_audio.c
++++ b/components/retro-go/rg_audio.c
+@@ -141,9 +141,12 @@
+     if (!frames || !count)
+         return;
+ 
+-    if (ACQUIRE_DEVICE(0))
++    // Retro-ByteBoi: waits out a mute or a rate change (the menus, Speed) instead of dropping the buffer with an
++    // error line; the driver checked again in the lock, as rg_audio_deinit may have taken it down meanwhile
++    if (rg_mutex_take(audio.lock, 100))
+     {
+-        audio.driver->submit(frames, count);
++        if (audio.driver)
++            audio.driver->submit(frames, count);
+         RELEASE_DEVICE();
+     }
+ 

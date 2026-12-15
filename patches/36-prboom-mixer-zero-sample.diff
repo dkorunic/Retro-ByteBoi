@@ -1,0 +1,27 @@
+Retro-ByteBoi: Doom's mixer plays every sample. retro-go's skipped a sample of value 0, as if silent, and left it
+out of the voices it averaged: in unsigned 8-bit sound 0 is the most negative value, so a loud sound's troughs went
+missing (clipped towards the others, or the mix's level jumping by a voice). It also centred the samples on 127, not
+128: a constant offset of +1 per voice, scaled up with the volume. Now every sample counts, centred on 128.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -583,7 +583,6 @@
+             {
+                 int totalSample = 0;
+                 int totalSources = 0;
+-                int sample;
+ 
+                 for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+                 {
+@@ -597,9 +596,9 @@
+                     {
+                         voice->sfx = NULL; // done: marked so at the next buffer
+                     }
+-                    else if ((sample = voice->sfx->samples[pos]))
++                    else // Retro-ByteBoi (patch 36): 0 is the loudest negative sample, not silence; 128 is the middle
+                     {
+-                        totalSample += sample - 127;
++                        totalSample += voice->sfx->samples[pos] - 128;
+                         totalSources++;
+                     }
+                 }

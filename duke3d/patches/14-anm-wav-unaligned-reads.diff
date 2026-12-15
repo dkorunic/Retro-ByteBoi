@@ -1,0 +1,31 @@
+--- a/Game/src/animlib.c
++++ b/Game/src/animlib.c
+@@ -153,7 +153,7 @@
+ 
+    goto nextOp;
+ longOp:
+-   wordCnt = *((uint16 *)srcP);
++   wordCnt = srcP[0] | srcP[1] << 8; /* Retro-ByteBoi: at any byte: the ESP32 faults on a misaligned 16-bit read */
+    srcP += sizeof(uint16);
+    if ((int16)wordCnt <= 0)
+       goto notLongSkip;       /* Do SIGNED test. */
+@@ -215,7 +215,7 @@
+ 
+    ppointer+=anim->curlp.nRecords*2+offset;
+    if(ppointer[1])
+-      ppointer += (4 + (((uint16 *)ppointer)[1] + (((uint16 *)ppointer)[1] & 1)));
++      ppointer += (4 + ((ppointer[2] | ppointer[3] << 8) + (ppointer[2] & 1))); /* Retro-ByteBoi: as above */
+    else
+       ppointer+=4;
+ 
+--- a/Game/src/audiolib/multivoc.c
++++ b/Game/src/audiolib/multivoc.c
+@@ -2394,7 +2394,7 @@
+    voice->bits        = format->nBitsPerSample;
+    voice->GetSound    = MV_GetNextWAVBlock;
+ 
+-   length = data->size;
++   memcpy(&length, &data->size, sizeof(length)); // Retro-ByteBoi: misaligned after a fmt chunk not a multiple of 4
+    absloopstart = loopstart;
+    absloopend   = loopend;
+    if ( voice->bits == 16 )

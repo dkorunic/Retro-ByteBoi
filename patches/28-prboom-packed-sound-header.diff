@@ -1,0 +1,17 @@
+Retro-ByteBoi: a sound lump's header read in place. retro-go's DMX header struct (doom_sfx_t) wasn't packed, so its
+16-bit fields took aligned loads; a .zip WAD is unpacked whole into memory and its lumps returned where they sit
+(W_CacheLumpNum), so a sound at an odd offset in the WAD faulted the ESP32 (LoadStoreAlignment) when first played.
+Packed, as PrBoom's own WAD structures: the compiler reads the fields a byte at a time. Freedoom's sounds are all at
+even offsets; other WADs needn't be.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -73,7 +73,7 @@
+     uint16_t length;
+     uint16_t unused2;
+     byte samples[];
+-} doom_sfx_t;
++} PACKEDATTR doom_sfx_t; // Retro-ByteBoi: read in place, at any byte in a .zip WAD's memory (patch 28)
+ 
+ typedef struct {
+     const doom_sfx_t *sfx;

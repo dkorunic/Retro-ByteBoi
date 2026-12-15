@@ -1,0 +1,49 @@
+--- a/Engine/src/filesystem.c
++++ b/Engine/src/filesystem.c
+@@ -47,7 +47,11 @@
+ static grpSet_t grpSet;
+ 
+ 
+-uint8_t         crcBuffer[ 1 << 20]     ;
++// Retro-ByteBoi: the GRPs are known by their size (the game's table of them), no longer by a CRC of the whole
++// file: that was a 1 MB buffer, and reading all of a 44 MB GRP from the SD card at every start.
++typedef struct { unsigned int crc32; char *name; uint32_t size; } crc32_t; // as duke3d.h's
++extern crc32_t crc32lookup[];
++#define MAX_KNOWN_GRP 4
+ int32_t initgroupfile(const char  *filename)
+ {
+ 	uint8_t         buf[16]                 ;
+@@ -137,9 +141,10 @@
+ 	//groupfil_memory[numgroupfiles] = malloc(i);
+     
+     //Load the full GRP in RAM.
+-	while((j=read(archive->fileDescriptor, crcBuffer, sizeof(crcBuffer)))){
+-		archive->crc32 = crc32_update(crcBuffer,j,archive->crc32);
+-	}
++	j = lseek(archive->fileDescriptor, 0, SEEK_END);
++	for (i = 0; i < MAX_KNOWN_GRP; i++)
++		if (crc32lookup[i].size == (uint32_t)j)
++			archive->crc32 = crc32lookup[i].crc32;
+     
+     // The game layer seems to absolutely need to access an array int[4] groupefil_crc32
+     // so we need to store the crc32 in there too.
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -8220,15 +8220,9 @@
+ 		for(i=0; i<MAX_KNOWN_GRP; i++)
+ 			printf("%s -> CRC32=%X  Size=%d bytes\n", crc32lookup[i].name, crc32lookup[i].crc32, crc32lookup[i].size);
+ 
++		// Retro-ByteBoi: no console to answer on (and a GRP is known by its size now): carry on
+ 		printf(	"\nYou should try to get one of these GRP only as a base GRP\n"
+-				"Do you want to continue anyway? (Y/N): ");
+-		do
+-			kbdKey = getch() | ' ';
+-		while(kbdKey != 'y' && kbdKey != 'n');
+-		printf("%c\n", kbdKey);
+-
+-		if(kbdKey == 'n')
+-			Error(EXIT_SUCCESS,"");
++				"Continuing anyway.\n");
+ 	}
+ 
+ 	// computing exe crc

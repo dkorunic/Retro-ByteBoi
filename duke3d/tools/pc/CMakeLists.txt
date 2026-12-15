@@ -1,0 +1,26 @@
+# The PC build of the port (tools/smoke_test.sh): the same sources as the firmware, on tools/pc/pc_platform.c,
+# 32-bit like the ESP32 (the engine keeps pointers in int32_t). -DSANITIZE=ON adds ASan and UBSan.
+cmake_minimum_required(VERSION 3.16)
+project(duke3d_pc C)
+if(NOT DUKE_SRC)
+    message(FATAL_ERROR "-DDUKE_SRC=<the patched chocolate_duke3D tree, tools/patch_duke.sh>")
+endif()
+# The music player's sources: the retro-go submodule's (no patch of ours touches them)
+set(DUKE_OPL_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../retro-go/prboom-go/components/prboom)
+include(${CMAKE_CURRENT_LIST_DIR}/../../port/port.cmake)
+option(SANITIZE "ASan and UBSan" OFF)
+add_executable(duke3d-pc ${DUKE_SOURCES} ${CMAKE_CURRENT_LIST_DIR}/pc_platform.c)
+target_include_directories(duke3d-pc PRIVATE ${DUKE_INCLUDE_DIRS})
+# -std=gnu17 as ESP-IDF builds it: in C23 (GCC 15's default) bool is a keyword, and scriplib.h names parameters bool
+target_compile_options(duke3d-pc PRIVATE -m32 -std=gnu17 -g -O1 ${DUKE_COMPILE_OPTIONS})
+target_link_options(duke3d-pc PRIVATE -m32 ${DUKE_LINK_OPTIONS})
+if(SANITIZE)
+    target_compile_options(duke3d-pc PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(duke3d-pc PRIVATE -fsanitize=address,undefined)
+    # No ASan guard zones around engine.c's globals (its own since -fno-common, port.cmake): the engine and game
+    # read index -1 of them, the neighbour's memory, by design (tools/ubsan.supp, where UBSan still checks them)
+    set_property(SOURCE ${DUKE_SRC}/Engine/src/engine.c APPEND PROPERTY COMPILE_OPTIONS --param=asan-globals=0)
+    # DOSBox's OPL emulator computes member offsets through a null Chip pointer (an offsetof idiom; Doom's smoke test too)
+    set_property(SOURCE ${DUKE_OPL_DIR}/dbopl.c APPEND PROPERTY COMPILE_OPTIONS -fno-sanitize=null)
+endif()
+target_link_libraries(duke3d-pc PRIVATE m)

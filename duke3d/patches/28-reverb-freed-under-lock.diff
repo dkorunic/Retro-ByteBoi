@@ -1,0 +1,18 @@
+--- a/Game/src/audiolib/multivoc.c
++++ b/Game/src/audiolib/multivoc.c
+@@ -1640,7 +1640,14 @@
+    {
+    MV_ReverbLevel = MIX_VOLUME( reverb );
+    MV_ReverbTable = ( MV_ReverbLevel * MV_TotalVolume ) / MV_MaxTotalVolume;// &MV_VolumeTable[ MV_ReverbLevel ];
+-   if (!reverb) MV_FPReverbFree();
++   if (!reverb)
++      {
++      // Retro-ByteBoi: under the mixer's lock (the reverb's own mutex is a no-op here): the mixer, on the other core,
++      // reads reverbBuffer for every sample; the game turns the reverb off leaving an echo area
++      unsigned flags = DisableInterrupts();
++      MV_FPReverbFree();
++      RestoreInterrupts( flags );
++      }
+    }
+ 
+ 

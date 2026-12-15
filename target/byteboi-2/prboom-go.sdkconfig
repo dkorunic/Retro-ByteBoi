@@ -1,0 +1,4 @@
+# On top of the target's sdkconfig, for prboom-go only (env.py adds <app>.sdkconfig files to SDKCONFIG_DEFAULTS).
+# Doom runs in the main task: retro-go's 8 KB left 748 bytes free in esp-emu on the title demos alone (the
+# renderer's BSP walk recurses per node; tools/emu_test.sh). 16 KB: internal RAM is ~27 KB free at its lowest.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384

@@ -1,0 +1,9 @@
+--- a/Game/src/config.c
++++ b/Game/src/config.c
+@@ -895,5 +895,6 @@
+ 
+    SCRIPT_Save (scripthandle, setupfilename);
+    SCRIPT_Free (scripthandle);
++   setupread = 0; // Retro-ByteBoi: written once; the quit's ShutDown, then retro-go's RG_EVENT_SHUTDOWN wrote the freed tree
+    }
+ 

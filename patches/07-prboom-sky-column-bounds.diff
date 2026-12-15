@@ -1,0 +1,16 @@
+Retro-ByteBoi: the sky drawer looks up the angle of the column left of each sky column for prevsource (used only by
+the filtered column drawers), reading xtoviewangle[-1] when the sky starts at the screen's left edge: 4 bytes before
+the array (ASan in the PC tools: global-buffer-overflow in R_DoDrawPlane). The right neighbour is in bounds:
+xtoviewangle has SCREENWIDTH+1 entries. Clamped to column 0.
+
+--- a/prboom-go/components/prboom/r_plane.c
++++ b/prboom-go/components/prboom/r_plane.c
+@@ -406,7 +406,7 @@
+           if ((dcvars.yl = pl->top[x]) != -1 && dcvars.yl <= (dcvars.yh = pl->bottom[x])) // dropoff overflow
+             {
+               dcvars.source = R_GetTextureColumn(tex_patch, ((an + xtoviewangle[x])^flip) >> ANGLETOSKYSHIFT);
+-              dcvars.prevsource = R_GetTextureColumn(tex_patch, ((an + xtoviewangle[x-1])^flip) >> ANGLETOSKYSHIFT);
++              dcvars.prevsource = R_GetTextureColumn(tex_patch, ((an + xtoviewangle[x ? x-1 : 0])^flip) >> ANGLETOSKYSHIFT);
+               dcvars.nextsource = R_GetTextureColumn(tex_patch, ((an + xtoviewangle[x+1])^flip) >> ANGLETOSKYSHIFT);
+               colfunc(&dcvars);
+             }

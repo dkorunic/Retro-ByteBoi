@@ -1,0 +1,162 @@
+Retro-ByteBoi: Doom's music player under a lock, its clock rebased at a rate change, a sound without a sample rate
+refused.
+
+The sound task (core 1) rendered music with no lock while the game (core 0) started, stopped and freed songs:
+I_OPL_StopSong frees the tracks a render's callback may be reading, and OPL_Queue_Push counts an entry before writing
+it. retro-go's as well. Every music_player call is now under music_lock (not channels_lock: a render takes a few ms,
+and sounds start meanwhile); mus2mid stays outside it.
+
+I_GetTime scaled the whole uptime by realtic_clock_rate, so a Speed change moved the clock by uptime x the change
+(1x -> 1.5x after 10 minutes: +10500 tics) and D_BuildNewTiccmds, which doesn't clamp, ran a burst of tics. Now it
+counts from the last change of rate.
+
+A sound lump with samplerate 0 got factor 0: its first sample forever, holding a channel. Refused now, as a malformed
+one.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -97,6 +97,9 @@
+ 
+ static channel_t channels[NUM_MIX_CHANNELS];
+ static rg_mutex_t *channels_lock; // created by I_InitSound
++// Retro-ByteBoi (patch 37): the music player's state, rendered by the sound task (core 1) and changed by the game's
++// I_*Song calls (core 0): a song change freed the tracks a render was playing. Created by I_InitSound
++static rg_mutex_t *music_lock;
+ static volatile bool sound_parked; // Retro-ByteBoi (patch 35): retro-go is taking the output down (RG_EVENT_SHUTDOWN)
+ // Retro-ByteBoi: a sound is read when first played and its lump stays locked while in use, then is unlocked (purgeable
+ // cache) once unused for SFX_RELEASE_MS: retro-go locked every one at start-up, PSRAM the zone could never purge
+@@ -381,8 +384,20 @@
+ int I_GetTime(void)
+ {
+     // Retro-ByteBoi: in 64 bits (patch 26): ms * 3500 overflowed an int 10 minutes after boot, the clock jumping
+-    // ~43000 tics back (a burst of tics; in a screen wipe, a negative count looped for hours)
+-    return rg_system_timer() / 1000 * TICRATE * realtic_clock_rate / 100000;
++    // ~43000 tics back (a burst of tics; in a screen wipe, a negative count looped for hours). Patch 37: counted from
++    // the last rate change (retro-go's Speed, Doom's menu), not scaled since boot: a change moved the clock by uptime
++    // x the change, and D_BuildNewTiccmds ran a burst of tics on it
++    static int rate, base; // realtic_clock_rate since base_ms, the clock then
++    static int64_t base_ms;
++    int64_t ms = rg_system_timer() / 1000;
++    int tics = base + (ms - base_ms) * TICRATE * rate / 100000;
++    if (rate != realtic_clock_rate)
++    {
++        base = tics;
++        base_ms = ms;
++        rate = realtic_clock_rate;
++    }
++    return tics;
+ }
+ 
+ void I_uSleep(unsigned long usecs)
+@@ -411,6 +426,12 @@
+         lock ? rg_mutex_take(channels_lock, -1) : rg_mutex_give(channels_lock);
+ }
+ 
++static void lock_music(bool lock)
++{
++    if (music_lock)
++        lock ? rg_mutex_take(music_lock, -1) : rg_mutex_give(music_lock);
++}
++
+ static bool channel_busy(const channel_t *chan)
+ {
+     return chan->done != chan->gen;
+@@ -470,6 +491,8 @@
+     sfx_used[sfxid] = I_GetTimeMS();
+     size_t room = W_LumpLength(S_sfx[sfxid].lumpnum) - sizeof(doom_sfx_t); // a header claiming more: what's there
+     size_t length = RG_MIN(sfx[sfxid]->length, room);
++    if (!sfx[sfxid]->samplerate) // patch 37: its factor 0 would play the first sample for good (unlocked as unused)
++        return -1;
+ 
+     lock_channels(true);
+ 
+@@ -572,7 +595,9 @@
+ 
+         if (haveMusic)
+         {
++            lock_music(true);
+             music_player->render(mixbuffer, AUDIO_BUFFER_LENGTH);
++            lock_music(false);
+         }
+ 
+         if (haveSFX)
+@@ -640,41 +665,54 @@
+     music_player->setvolume(snd_MusicVolume);
+ 
+     channels_lock = rg_mutex_create();
++    music_lock = rg_mutex_create();
+     rg_task_create("doom_sound", &soundTask, NULL, 2048, RG_TASK_PRIORITY_2, 1);
+ }
+ 
+ void I_ShutdownSound(void)
+ {
++    lock_music(true);
+     music_player->shutdown();
++    lock_music(false);
+ }
+ 
+ void I_PlaySong(int handle, int looping)
+ {
++    lock_music(true);
+     music_player->play((void *)handle, looping);
++    lock_music(false);
+     musicPlaying = true;
+ }
+ 
+ void I_PauseSong(int handle)
+ {
++    lock_music(true);
+     music_player->pause();
++    lock_music(false);
+     musicPlaying = false;
+ }
+ 
+ void I_ResumeSong(int handle)
+ {
++    lock_music(true);
+     music_player->resume();
++    lock_music(false);
+     musicPlaying = true;
+ }
+ 
+ void I_StopSong(int handle)
+ {
++    lock_music(true);
+     music_player->stop();
++    lock_music(false);
+     musicPlaying = false;
+ }
+ 
+ void I_UnRegisterSong(int handle)
+ {
++    lock_music(true);
+     music_player->unregistersong((void *)handle);
++    lock_music(false);
+ }
+ 
+ int I_RegisterSong(const void *data, size_t len)
+@@ -683,10 +721,10 @@
+     size_t midlen;
+     int handle = 0;
+ 
+-    if (mus2mid(data, len, &mid, &midlen, 64) == 0)
+-        handle = (int)music_player->registersong(mid, midlen);
+-    else
+-        handle = (int)music_player->registersong(data, len);
++    bool converted = mus2mid(data, len, &mid, &midlen, 64) == 0;
++    lock_music(true);
++    handle = (int)(converted ? music_player->registersong(mid, midlen) : music_player->registersong(data, len));
++    lock_music(false);
+ 
+     free(mid);
+ 
+@@ -695,7 +733,9 @@
+ 
+ void I_SetMusicVolume(int volume)
+ {
++    lock_music(true);
+     music_player->setvolume(volume);
++    lock_music(false);
+ }
+ 
+ void I_StartTic(void)

@@ -1,0 +1,16 @@
+Retro-ByteBoi: m_menu.c defined inhelpscreens as a 1-byte bool, but d_main.c declares it extern boolean (unsigned
+int, 4 bytes) and reads it every frame to decide whether the 3D view is drawn: it read the flag plus 3 bytes of
+whatever the linker placed after it (ASan in the PC tools: global-buffer-overflow in D_Display), and misaligned
+when the bool wasn't on a 4-byte boundary. Defined as boolean, as declared.
+
+--- a/prboom-go/components/prboom/m_menu.c
++++ b/prboom-go/components/prboom/m_menu.c
+@@ -62,7 +62,7 @@
+ extern patchnum_t hu_font[HU_FONTSIZE];
+ 
+ int showMessages;           // Show messages has default, 0 = off, 1 = on
+-bool inhelpscreens;      // indicates we are in or just left a help screen
++boolean inhelpscreens;   // indicates we are in or just left a help screen (d_main.c declares it boolean)
+ int menuactive;             // The menus are up
+ int screenSize;             // temp for screenblocks (0-9))
+ int screenblocks;           // has default

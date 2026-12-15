@@ -1,0 +1,35 @@
+--- a/Game/src/gamedef.c
++++ b/Game/src/gamedef.c
+@@ -1616,9 +1616,7 @@
+ 					"Out Of Synch errors. You can safely delete those files so xDuke will\n"
+ 					"always use the GRP internal CON files.\n"
+ 					"\nReload normal GRP internal *.CON files? (Y/N) : ");
+-			do
+-				kbdKey = getch() | ' ';
+-			while(kbdKey != 'y' && kbdKey != 'n');
++			kbdKey = 'y'; // Retro-ByteBoi: no console to answer on (getch read the UART forever): the GRP's own CONs
+ 			printf("%c\n", kbdKey);
+ 
+ 			if(kbdKey == 'y')
+@@ -1634,9 +1632,7 @@
+ 					"Out Of Synch errors. You can safely delete those files so xDuke will\n"
+ 					"always use the GRP internal CON files.\n"
+ 					"\nReload normal GRP internal *.CON files? (Y/N) : ");
+-			do
+-				kbdKey = getch() | ' ';
+-			while(kbdKey != 'y' && kbdKey != 'n');
++			kbdKey = 'y'; // Retro-ByteBoi: no console to answer on (getch read the UART forever): the GRP's own CONs
+ 			printf("%c\n", kbdKey);
+ 
+ 			if(kbdKey == 'y')
+@@ -1650,9 +1646,7 @@
+ 					"Out Of Synch errors. You can safely delete those files so xDuke will\n"
+ 					"always use the GRP internal CON files.\n"
+ 					"\nReload normal GRP internal *.CON files? (Y/N) : ");
+-			do
+-				kbdKey = getch() | ' ';
+-			while(kbdKey != 'y' && kbdKey != 'n');
++			kbdKey = 'y'; // Retro-ByteBoi: no console to answer on (getch read the UART forever): the GRP's own CONs
+ 			printf("%c\n", kbdKey);
+ 
+ 			if(kbdKey == 'y')

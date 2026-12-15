@@ -1,0 +1,114 @@
+#!/bin/sh
+# Boots the firmware image (build/retro-byteboi.bin) in Espressif's ESP32 emulator, esp-emu
+# (https://github.com/espressif/esp-emulator), headless: the real ROM, our bootloader, the apps as flashed. What the
+# PC smoke tests can't see: the device code (retro-go's drivers, SD card, PSRAM, the revision check), the ESP32's
+# own faults, and the stack the real binary uses. Three runs, each a revision:
+#   launcher  v1.1 (blank eFuses: the I2C probe), SD on SPI
+#   doom      v2.6 (eFuse revision 2), SD on SDMMC: Freedoom's title demo
+#   duke3d    v2.0 (eFuse revision 1), SD on SPI: the shareware's title and music
+# A run fails on a panic, a reboot, an ESP-IDF or retro-go error, a missing milestone, less than MIN_STACK bytes of
+# the main task's stack left or less than MIN_TASK_STACK of another task's (retro-go's STATS line: STACK, TASKS). Not covered: timing (no cache or SPI timing is emulated, so
+# frame rates mean nothing), the display, the buttons and the DAC (not emulated: no part for them yet).
+#   tools/emu_test.sh [seconds per game run, 90]    (an ESP-IDF shell: fatfsgen.py makes the SD images)
+# Needs esp-emu (tools/get_esp_emu.sh: build/esp-emu; or ESP_EMU=<path>, or in PATH), wads/freedoom1.wad
+# (tools/get_freedoom.sh) and duke3d/data/DUKE3D.GRP (duke3d/tools/get_shareware.sh). MIN_STACK=<bytes> and
+# MIN_TASK_STACK=<bytes> change the stack limits. The timeouts are the host's time: a slow host gets less of the game in.
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SECONDS_PER_GAME=${1:-90}
+MIN_STACK=${MIN_STACK:-2048}
+MIN_TASK_STACK=${MIN_TASK_STACK:-768}
+EMU=${ESP_EMU:-esp-emu}
+[ -n "$ESP_EMU" ] || [ ! -x "$ROOT/build/esp-emu/esp-emu" ] || EMU="$ROOT/build/esp-emu/esp-emu"
+IMAGE="$ROOT/build/retro-byteboi.bin"
+command -v "$EMU" >/dev/null || { echo "esp-emu not found: tools/get_esp_emu.sh, or set ESP_EMU" >&2; exit 1; }
+[ -n "$IDF_PATH" ] || { echo "run from an ESP-IDF shell (fatfsgen.py): . ~/esp/esp-idf/export.sh" >&2; exit 1; }
+for f in "$IMAGE" "$ROOT/wads/freedoom1.wad" "$ROOT/duke3d/data/DUKE3D.GRP"; do
+	[ -f "$f" ] || { echo "missing $f (tools/build.sh, tools/get_freedoom.sh, duke3d/tools/get_shareware.sh)" >&2; exit 1; }
+done
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# prep <name> <ota index or -> <eFuse revision or -> <boot.json app> <boot.json file>: the image booting that app
+# (otadata: IDF's esp_ota_select_entry_t, seq = index + 1, CRC-32 of seq), an eFuse file stating the ByteBoi revision
+# (BLK3 word 0, as ByteBoi-Library's initVer reads it; BLK0 as esp-emu's tools/make-efuse.py writes ESP32 v3.0 with
+# its default MAC and ADC reference), an SD card with the game and retro-go's boot.json naming it
+prep() {
+	python3 -I - "$IMAGE" "$TMP/$1.bin" "$2" "$TMP/$1.efuse" "$3" <<'EOF'
+import binascii, struct, sys
+image, out, ota, efuse, revision = sys.argv[1:]
+img = bytearray(open(image, 'rb').read())
+if ota != '-':
+    seq = int(ota) + 1
+    img[0xd000:0xf000] = b'\xff' * 0x2000
+    img[0xd000:0xd020] = struct.pack('<I20sII', seq, b'\xff' * 20, 0xFFFFFFFF,
+                                     binascii.crc32(struct.pack('<I', seq), 0xFFFFFFFF) & 0xFFFFFFFF)
+open(out, 'wb').write(img)
+if revision != '-':
+    words = [0, 0xc4000001, 0xbe240a, 0x8000, 0x1035, 0x100000, 0] + [0] * 24
+    words[23] = int(revision)
+    open(efuse, 'wb').write(struct.pack('<31I', *words))
+EOF
+	mkdir -p "$TMP/$1.sd/retro-go/config"
+	if [ -n "$5" ]; then
+		mkdir -p "$TMP/$1.sd/roms/$4"
+		cp "$5" "$TMP/$1.sd/roms/$4/"
+		printf '{"BootName":"%s","BootArgs":"/sd/roms/%s/%s","BootFlags":0}\n' "$4" "$4" "$(basename "$5")" \
+			>"$TMP/$1.sd/retro-go/config/boot.json"
+	fi
+	# fatfsgen counts a cluster per sector: under 65525 sectors for FAT16 (33 MB, Freedoom's 28.8 MB fits); the
+	# card a multiple of 512 KiB, as esp-emu wants
+	python3 "$IDF_PATH/components/fatfs/fatfsgen.py" "$TMP/$1.sd" --output_file "$TMP/$1.img" \
+		--partition_size 33000960 --sector_size 512 --long_name_support --fat_type 16 >/dev/null
+	truncate -s 33554432 "$TMP/$1.img"
+}
+
+FAILED=0
+# run <name> <seconds> <SD option> <milestone regex>...: one emulator run, its log checked
+run() {
+	name=$1 secs=$2 sd=$3
+	shift 3
+	efuse=
+	[ ! -f "$TMP/$name.efuse" ] || efuse="--efuse $TMP/$name.efuse"
+	"$EMU" --chip esp32 --firmware "$TMP/$name.bin" $efuse --net user,restrict=yes --sd "$TMP/$name.img,$sd" \
+		--timeout "${secs}s" >"$TMP/$name.log" 2>&1 || true
+	log="$TMP/$name.log"
+	problems=
+	# The display has no CS line: retro-go's start-up setting it up gives these two lines at every boot (README)
+	errors=$(grep -E 'Guru Meditation|abort\(\) was called|Stack canary|stack overflow|assert failed|Backtrace:|^E \(|\[0;31mE \(|\[error\]' "$log" |
+		grep -v 'gpio_set_direction(308): GPIO number error\|gpio_set_level(238): GPIO output gpio_num error' || true)
+	[ -z "$errors" ] || problems="$problems\n  errors:\n$(echo "$errors" | head -10 | sed 's/^/    /')"
+	boots=$(grep -c '^rst:' "$log" || true)
+	[ "$boots" = 1 ] || problems="$problems\n  $boots boots (a reset or a boot loop)"
+	for milestone in "$@"; do
+		grep -qE "$milestone" "$log" || problems="$problems\n  never logged: $milestone"
+	done
+	stack=$(grep -o 'STACK:[0-9]*' "$log" | cut -d: -f2 | sort -n | head -1)
+	if [ -z "$stack" ]; then
+		problems="$problems\n  no STATS line"
+	elif [ "$stack" -lt $MIN_STACK ]; then
+		problems="$problems\n  main task stack: $stack bytes left at the least (under $MIN_STACK)"
+	fi
+	# The other tasks' least, with its name (patch 43): TASKS:<name>=<bytes>, the least over the run so far
+	task=$(grep -o 'TASKS:[^=,]*=[0-9-]*' "$log" | cut -d: -f2 | sort -t= -k2 -n | head -1)
+	if [ -z "$task" ]; then
+		problems="$problems\n  no TASKS in the STATS lines"
+	elif [ "${task#*=}" -lt $MIN_TASK_STACK ]; then
+		problems="$problems\n  task $task bytes of stack left at the least (under $MIN_TASK_STACK)"
+	fi
+	if [ -n "$problems" ]; then
+		printf "FAIL %s:%b\n" "$name" "$problems" >&2
+		grep -v '^\s*$' "$log" | tail -15 | sed 's/^/    | /' >&2
+		FAILED=1
+	else
+		echo "ok   $name: main task stack ${stack} bytes left at the least, other tasks' least ${task}"
+	fi
+}
+
+prep launcher - - "" ""
+prep doom 2 2 doom "$ROOT/wads/freedoom1.wad"
+prep duke3d 4 1 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
+run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added"
+run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
+run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
+[ $FAILED = 0 ] && echo "emulator test passed" || { echo "emulator test FAILED" >&2; exit 1; }

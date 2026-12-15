@@ -1,0 +1,76 @@
+Retro-ByteBoi: Doom's frame goes out while the next one is drawn. retro-go's I_FinishUpdate submitted the frame and
+waited for the whole transfer (320x240 at 40 MHz: ~31 ms), so drawing and sending took turns. The finished frame is
+now copied (76.8 KB, internal RAM to PSRAM: ~2-3 ms) to a second surface the display task sends, as Duke's
+port_present; the next I_FinishUpdate waits only for what's left of that transfer. Doom keeps drawing into update,
+its partial redraws (status bar, view border) intact. The low-battery icon goes on the copy only: it blinks
+everywhere now, Doom's frame stays clean. Not measured on a device yet.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -57,7 +57,9 @@
+ #define AUDIO_BUFFER_LENGTH (AUDIO_SAMPLE_RATE / TICRATE + 1)
+ #define NUM_MIX_CHANNELS 8
+ 
+-static rg_surface_t *update;
++// Retro-ByteBoi: Doom draws into update (internal RAM: screens[0]); a finished frame is copied to shown (PSRAM),
++// which the display task sends (~31 ms at 40 MHz) while Doom draws the next one, as Duke's port (patch 34)
++static rg_surface_t *update, *shown;
+ static rg_app_t *app;
+ 
+ static const char *doom_argv[16]; // Retro-ByteBoi: up to 9 used (patch 11), room to spare
+@@ -305,13 +307,12 @@
+     return true;
+ }
+ 
+-// A small red battery blinking in the top-right corner of the frame about to be sent. shortcut: drawn over the
+-// frame, so where Doom doesn't redraw it every frame (a view border) it stays lit, not blinking: fine as a warning.
+-static void draw_low_battery(void)
++// A small red battery blinking in the top-right corner of the frame sent (shown: Doom's own frame stays clean)
++static void draw_low_battery(rg_surface_t *s)
+ {
+     if (!low_battery || rg_system_timer() / 500000 % 2)
+         return;
+-    byte *corner = screens[0].data + 4 * SCREENWIDTH + SCREENWIDTH - 20;
++    byte *corner = (byte *)s->data + 4 * SCREENWIDTH + SCREENWIDTH - 20;
+     for (int y = 0; y < 7; y++)
+         for (int x = 0; x < 16; x++)
+         {
+@@ -322,11 +323,14 @@
+         }
+ }
+ 
++// Retro-ByteBoi: the frame goes out while Doom draws the next (retro-go's waited here for the whole transfer)
+ void I_FinishUpdate(void)
+ {
+-    draw_low_battery();
+-    rg_display_submit(update, 0);
+-    rg_display_sync(true); // Wait for update->buffer to be released
++    rg_display_sync(true); // the previous frame has gone out: shown is free
++    memcpy(shown->data, update->data, update->stride * update->height);
++    memcpy(shown->palette, update->palette, 256 * sizeof(*update->palette));
++    draw_low_battery(shown);
++    rg_display_submit(shown, 0);
+ }
+ 
+ bool I_StartDisplay(void)
+@@ -795,9 +799,9 @@
+         // steps to fail so we try to free everything!
+         Z_FreeTags(0, PU_MAX);
+     }
+-    else if (event == RG_EVENT_REDRAW)
++    else if (event == RG_EVENT_REDRAW && shown) // Retro-ByteBoi: none before app_main makes it
+     {
+-        rg_display_submit(update, 0);
++        I_FinishUpdate(); // Retro-ByteBoi: with a palette changed meanwhile (the menu's Gamma Boost)
+     }
+     else if (event == RG_EVENT_SPEEDUP && rg_system_get_app_speed() < 1.f)
+     {
+@@ -873,6 +877,8 @@
+     SCREENHEIGHT = RG_MIN(rg_display_get_height(), MAX_SCREENHEIGHT);
+ 
+     update = rg_surface_create(SCREENWIDTH, SCREENHEIGHT, RG_PIXEL_PAL565_BE, MEM_FAST);
++    shown = rg_surface_create(SCREENWIDTH, SCREENHEIGHT, RG_PIXEL_PAL565_BE, MEM_SLOW);
++    RG_ASSERT(update && shown, "Out of memory");
+ 
+     const char *iwad = NULL;
+     const char *pwad = NULL;

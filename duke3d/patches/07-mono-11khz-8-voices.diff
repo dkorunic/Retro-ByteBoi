@@ -1,0 +1,21 @@
+--- a/Game/src/config.c
++++ b/Game/src/config.c
+@@ -717,13 +717,15 @@
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "AmbienceToggle",&AmbienceToggle);
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "OpponentSoundToggle",&OpponentSoundToggle);   
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumVoices",&NumVoices);
+-   NumVoices = 32;
++   // Retro-ByteBoi: a mono speaker on an 8-bit DAC, and an ESP32 core shared with the display: DOS Duke3D's 8
++   // voices, mono, at the sound effects' own 11025 Hz (not 32 voices of 44.1 kHz stereo)
++   NumVoices = 8;
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumChannels",&NumChannels);
+-   NumChannels = 2;
++   NumChannels = 1;
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumBits",&NumBits);
+    NumBits = 16;
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "MixRate",&MixRate);
+-   MixRate = 44100;
++   MixRate = 11025;
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "MidiPort",&MidiPort);
+    SCRIPT_GetNumber( scripthandle, "Sound Setup", "BlasterAddress",&dummy);
+    BlasterConfig.Address = dummy;

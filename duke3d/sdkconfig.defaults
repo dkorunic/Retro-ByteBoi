@@ -1,0 +1,6 @@
+# On top of the target's sdkconfig, for this app only: the engine's 2 MB of statics go to PSRAM (components/duke3d/linker.lf)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The game runs in the main task (main/main.c): its menus and save/load keep ~28 KB of locals (upstream's
+# scriptptrs[MAXSCRIPTSIZE] in saveplayer/loadplayer: 20 KB), plus FatFs below them. retro-go's STATS line shows
+# what's left (STACK).
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=40960

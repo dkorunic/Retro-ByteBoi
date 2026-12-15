@@ -1,0 +1,82 @@
+Retro-ByteBoi: a sound's start and its counts under the mixer's lock.
+
+The game raised Sound[].lock and Sound[].num and filled SoundOwner[][] without the lock, while TestCallBack lowers
+them from the mixer (MV_ServiceVoc, the audio task on the other core): an update could be lost, and a short sound
+could end, its callback run, before the game counted it. A count left above 0 silenced a looped sound for good
+(xyzsound returns while num > 0); a lock count off kept a sound in the cache or freed one still playing. Upstream's
+SDL audio thread had the same race. The lock (DisableInterrupts, port/audio.c) is held around the count changes and
+from a voice's start to its count; the sound's load (a file read) stays outside, the mixer doesn't wait for it.
+
+--- a/Game/src/sounds.c
++++ b/Game/src/sounds.c
+@@ -35,6 +35,7 @@
+ #include "duke3d.h"
+ #include "global.h"
+ #include "filesystem.h"
++#include "audiolib/interrup.h" // Retro-ByteBoi (patch 21)
+ 
+ 
+ #define LOUDESTVOLUME 150
+@@ -390,9 +391,11 @@
+     if(Sound[num].ptr == 0) { if( loadsound(num) == 0 ) return 0; }
+     else
+     {
++       DisableInterrupts(); // Retro-ByteBoi (patch 21): the mixer's TestCallBack lowers it on the other core
+        if (Sound[num].lock < 200)
+           Sound[num].lock = 200;
+        else Sound[num].lock++;
++       RestoreInterrupts(0);
+     }
+ 
+     if( soundm[num]&16 ) sndist = 0;
+@@ -400,11 +403,14 @@
+     if(sndist < ((255-LOUDESTVOLUME)<<6) )
+         sndist = ((255-LOUDESTVOLUME)<<6);
+ 
++    // Retro-ByteBoi (patch 21): the voice's start and its count under the mixer's lock: TestCallBack, on the other
++    // core, ends voices and lowers these counts (a sound ending before num++ left a count for good: never again)
++    DisableInterrupts();
+     if( soundm[num]&1 )
+     {
+         uint16_t start;
+ 
+-        if(Sound[num].num > 0) return -1;
++        if(Sound[num].num > 0) { RestoreInterrupts(0); return -1; }
+ 
+         start = *(uint16_t *)(Sound[num].ptr + 0x14);
+ 
+@@ -429,6 +435,7 @@
+         Sound[num].num++;
+     }
+     else Sound[num].lock--;
++    RestoreInterrupts(0);
+     return (voice);
+ }
+ 
+@@ -459,11 +466,14 @@
+     if(Sound[num].ptr == 0) { if( loadsound(num) == 0 ) return; }
+     else
+     {
++       DisableInterrupts(); // Retro-ByteBoi (patch 21): the mixer's TestCallBack lowers it on the other core
+        if (Sound[num].lock < 200)
+           Sound[num].lock = 200;
+        else Sound[num].lock++;
++       RestoreInterrupts(0);
+     }
+ 
++    DisableInterrupts(); // Retro-ByteBoi (patch 21): as xyzsound's
+     if( soundm[num]&1 )
+     {
+         if(*Sound[num].ptr == 'C')
+@@ -487,8 +497,9 @@
+             voice = FX_PlayWAV3D( Sound[ num ].ptr, pitch,0,255-LOUDESTVOLUME,soundpr[num], num );
+     }
+ 
+-    if(voice > FX_Ok) return;
+-    Sound[num].lock--;
++    if(voice <= FX_Ok)
++        Sound[num].lock--;
++    RestoreInterrupts(0);
+ }
+ 
+ int spritesound(uint16_t num, short i)

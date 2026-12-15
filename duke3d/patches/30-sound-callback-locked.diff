@@ -1,0 +1,54 @@
+--- a/Game/src/sounds.c
++++ b/Game/src/sounds.c
+@@ -510,17 +510,20 @@
+ 
+ void stopsound(short num)
+ {
++    DisableInterrupts(); // Retro-ByteBoi: the count and its owner as the mixer's TestCallBack leaves them (patch 21)
+     if(Sound[num].num > 0)
+     {
+         FX_StopSound(SoundOwner[num][Sound[num].num-1].voice);
+         testcallback(num);
+     }
++    RestoreInterrupts(0);
+ }
+ 
+ void stopenvsound(short num,short i)
+ {
+     short j, k;
+ 
++    DisableInterrupts(); // Retro-ByteBoi: as stopsound
+     if(Sound[num].num > 0)
+     {
+         k = Sound[num].num;
+@@ -531,6 +534,7 @@
+             break;
+         }
+     }
++    RestoreInterrupts(0);
+ }
+ 
+ void pan3dsound(void)
+@@ -617,10 +621,14 @@
+ {
+     short tempi,tempj,tempk;
+ 
++        // Retro-ByteBoi: always under the mixer's lock (recursive): the mixer calls this holding it, but MV_Kill
++        // (every FX_StopSound) and testcallback call it without, on the game's core: both lowered the same counts
++        DisableInterrupts();
+         if(num < 0)
+         {
+             if(lumplockbyte[-num] >= 200)
+                 lumplockbyte[-num]--;
++            RestoreInterrupts(0);
+             return;
+         }
+ 
+@@ -649,6 +657,7 @@
+         }
+ 
+         Sound[num].lock--;
++        RestoreInterrupts(0);
+ }
+ 
+ 

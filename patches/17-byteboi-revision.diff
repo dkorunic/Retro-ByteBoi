@@ -1,0 +1,108 @@
+Retro-ByteBoi: the ByteBoi's hardware revision, and v1.0 refused. byteboi_revision() (declared in the target's
+config.h) follows ByteBoi-Library's initVer: 1 (v2.0) or 2 (v2.6) in eFuse BLK3 word 0 (CircuitOS HWRevision::get()),
+anything else a v1.x, told apart by an I2C probe (by hand, on GPIO) of v1.0's I/O expander at 0x74 (SDA GPIO23, SCL GPIO22), done once.
+v1.1 runs (target config.h: its rotated panel, charging pin, battery formula, LED). v1.0 has another display, and
+its buttons and backlight on the expander: at the end of retro-go's init, in every app (the launcher is the first to
+start after flashing), the reason for 10 s (on the serial log; v1.0's display isn't set up), then deep sleep.
+
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -19,6 +19,9 @@
+ #include <esp_timer.h>
+ #include <esp_sleep.h>
+ #include <driver/gpio.h>
++#ifdef RG_TARGET_BYTEBOI_2
++#include <esp_rom_sys.h>
++#endif
+ #else
+ #include <SDL2/SDL.h>
+ #include <SDL2/SDL_mutex.h>
+@@ -349,6 +352,70 @@
+     }
+ }
+ 
++#ifdef RG_TARGET_BYTEBOI_2
++// Retro-ByteBoi: one I2C address probe by hand (GPIO, 100 kHz): the I2C driver's interrupt code doesn't fit in
++// retro-core's IRAM. A line released is an input with the internal pull-up (as Arduino's Wire), low is driven low.
++static void byteboi_i2c_line(gpio_num_t pin, int level)
++{
++    gpio_set_direction(pin, level ? GPIO_MODE_INPUT : GPIO_MODE_OUTPUT);
++    esp_rom_delay_us(5);
++}
++
++static bool byteboi_i2c_ack(gpio_num_t sda, gpio_num_t scl, int address)
++{
++    gpio_num_t pins[] = {sda, scl};
++    for (int i = 0; i < 2; i++)
++    {
++        gpio_set_level(pins[i], 0); // what "low" drives
++        gpio_set_pull_mode(pins[i], GPIO_PULLUP_ONLY);
++        byteboi_i2c_line(pins[i], 1);
++    }
++    bool ack = false;
++    if (gpio_get_level(sda) && gpio_get_level(scl)) // a line held low (v1.1's LED) is no free bus
++    {
++        byteboi_i2c_line(sda, 0); // start
++        byteboi_i2c_line(scl, 0);
++        bool lost = false;
++        for (int bit = 7; bit >= 0 && !lost; bit--)
++        {
++            int level = (address << 1) >> bit & 1; // write
++            byteboi_i2c_line(sda, level);
++            byteboi_i2c_line(scl, 1);
++            lost = level && !gpio_get_level(sda); // released but low: not ours
++            byteboi_i2c_line(scl, 0);
++        }
++        byteboi_i2c_line(sda, 1);
++        byteboi_i2c_line(scl, 1);
++        ack = !lost && !gpio_get_level(sda);
++        byteboi_i2c_line(scl, 0);
++        byteboi_i2c_line(sda, 0); // stop
++        byteboi_i2c_line(scl, 1);
++        byteboi_i2c_line(sda, 1);
++    }
++    gpio_reset_pin(sda);
++    gpio_reset_pin(scl);
++    return ack;
++}
++
++// Retro-ByteBoi: the hardware revision (target config.h), as ByteBoi-Library's initVer. CircuitMess burns 1 (v2.0) or
++// 2 (v2.6) into eFuse BLK3 word 0, bits 0-6 (CircuitOS HWRevision::get(); EFUSE_BLK3_RDATA0_REG by its address, as
++// soc/efuse_reg.h can't be in config.h); anything else is a v1.x: v1.0 when its I/O expander answers at 0x74 on I2C
++// (SDA GPIO23, SCL GPIO22: the library's Wire.begin(23, 22)), v1.1 otherwise (its RGB LED is on those pins). Read
++// once, first in platform_init.
++int byteboi_revision(void)
++{
++    static int revision; // 0: not read yet
++    if (revision)
++        return revision;
++    int efuse = *(volatile const unsigned *)0x3FF5A078 & 0x7F;
++    if (efuse == 1 || efuse == 2)
++        return revision = efuse == 1 ? BYTEBOI_V2_0 : BYTEBOI_V2_6;
++    bool expander = byteboi_i2c_ack(GPIO_NUM_23, GPIO_NUM_22, 0x74);
++    RG_LOGI("ByteBoi v1.x (eFuse revision %d), I/O expander %s: v1.%d\n", efuse, expander ? "found" : "absent", !expander);
++    return revision = expander ? BYTEBOI_V1_0 : BYTEBOI_V1_1;
++}
++#endif
++
+ static void platform_init(void)
+ {
+ #if defined(ESP_PLATFORM)
+@@ -534,6 +601,17 @@
+     update_memory_statistics();
+     RG_LOGI("Available memory: %d/%d + %d/%d", statistics.freeMemoryInt / 1024, statistics.totalMemoryInt / 1024,
+             statistics.freeMemoryExt / 1024, statistics.totalMemoryExt / 1024);
++#ifdef RG_TARGET_BYTEBOI_2
++    // Retro-ByteBoi: not v1.0 (other display, buttons and backlight on an I/O expander), in every app: the launcher
++    // starts first. Its display isn't set up, so the message likely only reaches the serial log.
++    if (byteboi_revision() == BYTEBOI_V1_0)
++    {
++        RG_LOGE("ByteBoi v1.0: not supported\n");
++        rg_gui_draw_message("This ByteBoi (v1.0) isn't supported:\nRetro-ByteBoi runs on ByteBoi 1.1, 2.0 and 2.6.");
++        rg_usleep(10000000);
++        rg_system_sleep();
++    }
++#endif
+     RG_LOGI("Retro-Go ready.\n\n");
+ 
+     return &app;

@@ -1,0 +1,17 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -614,8 +614,14 @@
+      {
+          screencapt = 1;
+          displayrooms(myconnectindex,65536);
++         screencapt = 0; // Retro-ByteBoi: displayrooms returns early outside every sector (cursectnum -1), still set
+      }
+      tiles[MAXTILES-1].lock = 254;
++     if (tiles[MAXTILES-1].data == NULL) // Retro-ByteBoi: no picture taken then: a black thumbnail, not a NULL one
++     {
++         allocache(&tiles[MAXTILES-1].data,160*100,&tiles[MAXTILES-1].lock);
++         clearbufbyte(tiles[MAXTILES-1].data,160*100,0L);
++     }
+ 
+      ready2send = 0;
+ 

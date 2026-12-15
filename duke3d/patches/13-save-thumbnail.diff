@@ -1,0 +1,25 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -608,6 +608,14 @@
+ 
+      // Retro-ByteBoi: written to <name>.tmp, put in place whole (port/saves.c): a power cut keeps the old save
+      if ((fil = port_save_create(fullpathsavefilename)) == 0) return(-1);
++     // Retro-ByteBoi: the thumbnail, taken by the save menu, may be missing (the power-off's save comes straight
++     // here, port/resume.c) or evicted since (lock 1): taken now, and kept while the LZW buffers are allocated
++     if (tiles[MAXTILES-1].data == NULL)
++     {
++         screencapt = 1;
++         displayrooms(myconnectindex,65536);
++     }
++     tiles[MAXTILES-1].lock = 254;
+ 
+      ready2send = 0;
+ 
+@@ -767,6 +775,7 @@
+      dfwrite(&parallaxyscale,sizeof(parallaxyscale),1,fil);
+ 
+      bool saved = port_save_commit(fil, fullpathsavefilename); // Retro-ByteBoi
++     tiles[MAXTILES-1].lock = 1; // Retro-ByteBoi: as displayrooms leaves it
+ 
+      if(ud.multimode < 2)
+      {

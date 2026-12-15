@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retro-ByteBoi: install</title>
+<meta name="description" content="Flash Retro-ByteBoi, Doom, Doom II and retro-go's emulators for the CircuitMess ByteBoi, from the browser.">
+<!-- ESP Web Tools (built on Espressif's esptool-js), served from this site by web/build.sh -->
+<script type="module" src="esp-web-tools/install-button.js"></script>
+<style>
+  :root { --bg: #f6f5f2; --fg: #1d1d1f; --muted: #5d5d63; --card: #fff; --line: #dedcd6; --accent: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --fg: #ececee; --muted: #a2a2aa; --card: #1d1d21; --line: #2e2e34; --accent: #ff6b5e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .demo { display: block; width: 320px; max-width: 100%; height: auto; border-radius: 6px; margin: 0 auto 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+  ol, ul { margin: 0; padding-left: 1.3em; }
+  li + li { margin-top: 6px; }
+  .install { text-align: center; margin: 8px 0 20px; }
+  .warn { color: var(--accent); }
+  a { color: inherit; }
+  code, pre { font-size: 0.9em; }
+  pre { margin: 8px 0 0; overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Retro-ByteBoi: Doom and retro-go on the CircuitMess ByteBoi</h1>
+  <p class="sub">Doom, Doom II and other Doom WADs on a ByteBoi 1.1, 2.0 or 2.6, with the WADs on its SD card, flashed
+    straight from your browser. Version <span id="version">…</span>.</p>
+
+  <img class="demo" src="demo.gif" width="320" height="240" alt="Freedoom: Phase 2 on the ByteBoi's screen: title, screen melt, the first level with the status bar">
+
+  <div class="card">
+    <ol>
+      <li>For a ByteBoi <strong>1.1, 2.0 or 2.6</strong>; it doesn't run on a v1.0.</li>
+      <li>Use desktop <strong>Chrome, Edge or Opera</strong> (they have Web Serial; Firefox and Safari don't).</li>
+      <li>Connect the ByteBoi with a USB data cable and switch it on. If no serial port shows up, your system
+        may need the driver for the ByteBoi's USB-serial chip.</li>
+      <li>Press <strong>Connect</strong>, pick the ByteBoi's serial port, then <strong>Install</strong>.
+        "Erase device" is optional: saves and settings live on the SD card, not in the ByteBoi's flash.</li>
+      <li>When it's done, switch the ByteBoi off and on.</li>
+    </ol>
+  </div>
+
+  <div class="install">
+    <esp-web-install-button manifest="manifest.json">
+      <span slot="unsupported">Your browser can't flash devices. Open this page in desktop Chrome, Edge or Opera.</span>
+      <span slot="not-allowed">Flashing needs a secure (https) page.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="card">
+    <h2>The SD card</h2>
+    <p>FAT32, with the WAD files in <code>roms/doom/</code> (create the folders):</p>
+    <pre>roms/doom/DOOM.WAD     Doom (shareware DOOM1.WAD works too)
+roms/doom/DOOM2.WAD    Doom II
+roms/doom/...          TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)</pre>
+    <p style="margin-bottom:0">No Doom of your own? <a href="https://freedoom.github.io/">Freedoom</a>'s
+      <code>freedoom1.wad</code> and <code>freedoom2.wad</code> are free. After flashing, retro-go's launcher lists
+      the WADs in its DOOM tab; savegames go to <code>retro-go/saves/doom/</code> on the card. The launcher's
+      emulators (NES, Game Boy, SNES, Master System, Game Gear, ColecoVision, PC Engine, Lynx, Game &amp; Watch,
+      Mega Drive) read their ROMs from <code>roms/nes</code>, <code>roms/gb</code>, ... <code>roms/md</code>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Controls</h2>
+    <ul>
+      <li>D-pad: move and turn. A: fire. B (hold): run; with left/right, strafe. C: use (doors, switches).</li>
+      <li>C + A: next weapon. C + B: Doom menu (new game, save, load); held, retro-go's menu.
+        C + Up: options (volume, brightness).</li>
+    </ul>
+    <p style="margin-bottom:0">After 5 minutes without input the ByteBoi powers off (switch it off and on again; C + Up, "Auto sleep" sets the time or turns it off);
+      a game in progress then resumes at the next power-on, as it does after the battery runs out.</p>
+  </div>
+
+  <div class="card">
+    <p class="warn" style="margin-top:0"><strong>This replaces the ByteBoi's stock firmware</strong>, its launcher
+      and games.</p>
+    <p style="margin-bottom:0">To go back, back up the stock firmware with esptool before installing, as
+      described in the project's README, and write that back. Source, other ways to flash and the backup steps:
+      <a href="https://github.com/dkorunic/Retro-ByteBoi">github.com/dkorunic/Retro-ByteBoi</a>.
+      Built on <a href="https://github.com/ducalex/retro-go">retro-go</a> and PrBoom (GPL v2).</p>
+  </div>
+</main>
+<script type="module">
+  const version = document.getElementById("version");
+  try {
+    version.textContent = (await (await fetch("manifest.json")).json()).version;
+  } catch {
+    version.textContent = "unknown";
+  }
+</script>
+</body>
+</html>

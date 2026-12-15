@@ -1,0 +1,24 @@
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -8046,6 +8046,9 @@
+ int dukeGRP_Match(char* filename,int length)
+ {
+     char* cursor = filename+length-4;
++
++    if (length < 10) // Retro-ByteBoi: "duke3d" and ".grp" at least; shorter names read before the name
++        return 0;
+     
+     if (strncasecmp(cursor,".grp",4))
+         return 0;
+@@ -8101,6 +8104,11 @@
+ 	char  groupfilefullpath[512];
+     groupfilefullpath[0] = '\0';
+     
++    // Retro-ByteBoi: the GRP the launcher passed, else the first duke3d*.grp found, as upstream
++    const char *port_grp_file(void);
++    if (port_grp_file())
++        snprintf(groupfilefullpath, sizeof(groupfilefullpath), "%s", port_grp_file());
++    else
+     findGRPToUse(groupfilefullpath);
+     
+     if (groupfilefullpath[0] == '\0')

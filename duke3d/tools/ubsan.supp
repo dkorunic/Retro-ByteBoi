@@ -1,0 +1,13 @@
+# UBSan findings that are the engine's idioms on valid memory, not bugs to patch (tools/smoke_test.sh):
+# Column drawers emulating x86 assembly: a texture pointer offset by a negative amount that wraps around the 32-bit
+# address space before the loop adds it back; only the result is dereferenced.
+pointer-overflow:vlineasm4
+pointer-overflow:mvlineasm4
+# Reads at index -1 of a global array (the neighbouring global's memory), whose value is then not used:
+# parascan reads sector[nextsector] before testing nextsector < 0, drawalls takes &sector[-1] without using it,
+# kclose(-1) takes &openFiles[-1] before returning for the -1 handle.
+bounds:parascan
+bounds:drawalls
+bounds:kclose
+# spawn(): a WATERDRIP with no owner tests sprite[-1].statnum, as in DOS Duke3D (kept: game behaviour)
+bounds:spawn

@@ -1,0 +1,13 @@
+Retro-ByteBoi: register the byteboi-2 target (target/byteboi-2, copied into the build tree by tools/build.sh).
+
+--- a/components/retro-go/config.h
++++ b/components/retro-go/config.h
+@@ -18,6 +18,8 @@
+ #include "targets/esp32-s3-devkit/config.h"
+ #elif defined(RG_TARGET_FRI3D_2024)
+ #include "targets/fri3d-2024/config.h"
++#elif defined(RG_TARGET_BYTEBOI_2)
++#include "targets/byteboi-2/config.h"
+ #elif defined(RG_TARGET_BYTEBOI_REV1)
+ #include "targets/byteboi-rev1/config.h"
+ #elif defined(RG_TARGET_RACHEL_ESP32)

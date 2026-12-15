@@ -1,0 +1,16 @@
+Retro-ByteBoi: r_patch.c reads patches in place from WAD data, and many of the bundled prboom.wad's lumps (DIG
+and STCFN fonts, menu graphics) start at 2-byte offsets, so its unpacked patch_t made misaligned 32-bit loads of
+columnofs[] (UBSan in the PC tools). Packed, as PrBoom declares its other WAD structures, the compiler uses
+alignment-safe loads.
+
+--- a/prboom-go/components/prboom/r_patch.c
++++ b/prboom-go/components/prboom/r_patch.c
+@@ -66,7 +66,7 @@
+   short leftoffset;     // pixels to the left of origin
+   short topoffset;      // pixels below the origin
+   int columnofs[8];     // only [width] used
+-} patch_t;
++} PACKEDATTR patch_t; // read in place from WAD data, e.g. prboom.wad's lumps at 2-byte offsets
+ 
+ //---------------------------------------------------------------------------
+ // Re-engineered patch support

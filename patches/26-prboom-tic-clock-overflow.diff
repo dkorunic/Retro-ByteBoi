@@ -1,0 +1,18 @@
+Retro-ByteBoi: Doom's tic clock in 64 bits. I_GetTime multiplied milliseconds since boot by TICRATE * 100 in an
+int: past 613,566 ms (10 min 14 s after power-on, then every ~20 min) it overflowed and the clock jumped ~43000
+tics back: D_BuildNewTiccmds made a burst of tics, and a screen wipe running then got a negative tic count, which
+wipe_doMelt's while (ticks--) ran down for hours. Upstream retro-go has the same.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -354,7 +354,9 @@
+ 
+ int I_GetTime(void)
+ {
+-    return I_GetTimeMS() * TICRATE * realtic_clock_rate / 100000;
++    // Retro-ByteBoi: in 64 bits (patch 26): ms * 3500 overflowed an int 10 minutes after boot, the clock jumping
++    // ~43000 tics back (a burst of tics; in a screen wipe, a negative count looped for hours)
++    return rg_system_timer() / 1000 * TICRATE * realtic_clock_rate / 100000;
+ }
+ 
+ void I_uSleep(unsigned long usecs)

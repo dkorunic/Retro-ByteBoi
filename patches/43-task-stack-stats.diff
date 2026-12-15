@@ -1,0 +1,68 @@
+Retro-ByteBoi: the STATS line also gives the least stack left among retro-go's other tasks (TASKS:<name>=<bytes>).
+
+Only the main task's was logged (STACK), and tools/emu_test.sh checks it; the sound tasks (Doom's doom_sound, 2 KB,
+mixing and rendering the OPL music; Duke's duke_audio, 3 KB) were never measured, and the stack check only compares
+the stack pointer at a task switch: an overflow between two went unseen. Their high-water marks, the least over the
+run, for emu_test.sh to check as well. Doom's sound task had 608 bytes left at the least in esp-emu (a demo with
+music): 3 KB now.
+
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -96,6 +96,9 @@
+ static rg_stats_t statistics;
+ static rg_app_t app;
+ static rg_task_t tasks[8];
++// Retro-ByteBoi (patch 43): the least stack left among the tasks but main (whose STACK the log has), and its name
++static int leastTaskStack = -1;
++static char leastTaskName[16];
+ 
+ static const char *SETTING_BOOT_NAME = "BootName";
+ static const char *SETTING_BOOT_ARGS = "BootArgs";
+@@ -172,6 +175,16 @@
+     statistics.totalMemoryExt = heap_info.total_free_bytes + heap_info.total_allocated_bytes;
+ 
+     statistics.freeStackMain = uxTaskGetStackHighWaterMark(tasks[0].handle);
++    for (size_t i = 1; i < RG_COUNT(tasks); ++i) // patch 43: the sound tasks' 2-3 KB, which nothing else measured
++    {
++        TaskHandle_t handle = tasks[i].handle; // 0 once a task ends (task_wrapper), before it's deleted
++        int left = handle ? (int)uxTaskGetStackHighWaterMark(handle) : -1;
++        if (left >= 0 && (leastTaskStack < 0 || left < leastTaskStack))
++        {
++            leastTaskStack = left;
++            memcpy(leastTaskName, tasks[i].name, sizeof(leastTaskName) - 1);
++        }
++    }
+ #else
+     statistics.freeMemoryInt = statistics.freeBlockInt = statistics.totalMemoryInt = (1 << 28);
+     statistics.freeMemoryExt = statistics.freeBlockExt = statistics.totalMemoryExt = (1 << 28);
+@@ -265,7 +278,7 @@
+         update_indicators(false);
+ 
+         // Try to avoid complex conversions that could allocate, prefer rounding/ceiling if necessary.
+-        rg_system_log(RG_LOG_INFO, NULL, "STACK:%d, HEAP:%d+%d (%d+%d), BUSY:%d%%, FPS:%d (S:%d R:%d+%d), BATT:%d",
++        rg_system_log(RG_LOG_INFO, NULL, "STACK:%d, HEAP:%d+%d (%d+%d), BUSY:%d%%, FPS:%d (S:%d R:%d+%d), BATT:%d, TASKS:%s=%d",
+             statistics.freeStackMain,
+             statistics.freeMemoryInt / 1024,
+             statistics.freeMemoryExt / 1024,
+@@ -276,7 +289,8 @@
+             (int)roundf(statistics.skippedFPS),
+             (int)roundf(statistics.partialFPS),
+             (int)roundf(statistics.fullFPS),
+-            (int)roundf((battery.volts * 1000) ?: battery.level));
++            (int)roundf((battery.volts * 1000) ?: battery.level),
++            leastTaskName, leastTaskStack);
+ 
+         // Auto frameskip
+         if (statistics.ticks > app.tickRate * 2)
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -676,7 +676,8 @@
+ 
+     channels_lock = rg_mutex_create();
+     music_lock = rg_mutex_create();
+-    rg_task_create("doom_sound", &soundTask, NULL, 2048, RG_TASK_PRIORITY_2, 1);
++    // Retro-ByteBoi (patch 43): 3 KB; in 2 KB it had 608 bytes left at the least (esp-emu, a demo with music)
++    rg_task_create("doom_sound", &soundTask, NULL, 3072, RG_TASK_PRIORITY_2, 1);
+ }
+ 
+ void I_ShutdownSound(void)

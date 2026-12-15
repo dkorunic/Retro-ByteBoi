@@ -1,0 +1,114 @@
+Retro-ByteBoi: from a third review of Doom's device code:
+- Sounds stop: I_SoundIsPlaying always said no, so s_sound.c never called I_StopSound and freed its channel at
+  once: every sound played to its end, a far one's and a removed thing's too. A handle is now the channel and its
+  start count (a stale one, from a stolen channel or kept by s_sound.c when I_StartSound fails, neither stops nor
+  reports another sound), and a stopped channel is free for the next sound before the sound task has let go of it.
+- retro-go's Speed below 1x: it scales the output rate too, 0.5x is 11025 Hz, under the internal DAC's ~19.5 kHz
+  minimum (IDF logs an error and leaves a wrong clock): set back to 1x, as Duke does. 1x and faster are fine.
+- Comments that still said the main stack was 8 KB (prboom-go.sdkconfig's 16 KB since).
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -215,7 +215,7 @@
+ // last, so a failed save leaves no record), the old save removed first so a failed save can't leave it behind.
+ static void store_resume(void)
+ {
+-    static char save[PATH_MAX + 1]; // static: off the 8 KB main stack, which Doom's renderer needs
++    static char save[PATH_MAX + 1]; // static: off the main stack, which Doom's renderer needs
+     if (gamestate != GS_LEVEL || !usergame || demoplayback || players[consoleplayer].playerstate != PST_LIVE)
+         return;
+     static char bak[PATH_MAX + 5];
+@@ -411,6 +411,18 @@
+     return chan->done != chan->gen;
+ }
+ 
++// Retro-ByteBoi: a handle is the channel and its gen when started: one PrBoom kept after the channel was given to
++// another sound (stolen, or I_StartSound failing, which leaves s_sound.c the old handle) neither stops nor
++// reports that sound. NULL if the sound it started has been stopped since.
++#define HANDLE_GENS 0xFFFFFF // gens kept in a handle: an int's worth
++static channel_t *handle_channel(int handle)
++{
++    if (handle < 0)
++        return NULL;
++    channel_t *chan = &channels[handle % NUM_MIX_CHANNELS];
++    return (unsigned)handle / NUM_MIX_CHANNELS == (chan->gen & HANDLE_GENS) && chan->sfx ? chan : NULL;
++}
++
+ // Main task only (the zone isn't thread-safe)
+ static void release_sounds(int now)
+ {
+@@ -467,10 +479,11 @@
+         }
+     }
+ 
+-    // Find available channel or steal the oldest
++    // Find available channel or steal the oldest. Retro-ByteBoi: a stopped one is available, the sound task done
++    // with it or not (stopped sounds' lumps stay locked SFX_RELEASE_MS)
+     for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+     {
+-        if (!channel_busy(&channels[i]))
++        if (!channel_busy(&channels[i]) || !channels[i].sfx)
+         {
+             slot = i;
+             break;
+@@ -490,25 +503,27 @@
+     chan->factor = (float)sfx[sfxid]->samplerate / snd_samplerate;
+     chan->starttic = gametic; // Retro-ByteBoi: for stealing the oldest channel
+     chan->gen++; // the sound task starts it at its next buffer
++    int handle = (chan->gen & HANDLE_GENS) * NUM_MIX_CHANNELS + slot;
+     lock_channels(false);
+ 
+-    return slot;
++    return handle;
+ }
+ 
+ void I_StopSound(int handle)
+ {
+-    if (handle < NUM_MIX_CHANNELS)
+-    {
+-        lock_channels(true);
+-        stop_channel(&channels[handle]);
+-        lock_channels(false);
+-    }
++    lock_channels(true);
++    channel_t *chan = handle_channel(handle);
++    if (chan)
++        stop_channel(chan);
++    lock_channels(false);
+ }
+ 
++// Retro-ByteBoi: was always false, so s_sound.c never stopped a sound (I_StopSound) and freed its channel at once:
++// every sound played to its end, a gone thing's and a far one's too. Busy until the sound task has seen it end.
+ bool I_SoundIsPlaying(int handle)
+ {
+-    // return (handle < NUM_MIX_CHANNELS && channels[handle].sfx);
+-    return false;
++    channel_t *chan = handle_channel(handle);
++    return chan && channel_busy(chan);
+ }
+ 
+ bool I_AnySoundStillPlaying(void)
+@@ -784,6 +799,12 @@
+     {
+         rg_display_submit(update, 0);
+     }
++    else if (event == RG_EVENT_SPEEDUP && rg_system_get_app_speed() < 1.f)
++    {
++        // Retro-ByteBoi: retro-go's Speed scales the output rate too: at 0.5x 11025 Hz, under the internal DAC's
++        // ~19.5 kHz minimum (IDF logs an error and leaves a wrong clock). 1x and faster only, as Duke.
++        rg_system_set_app_speed(1.f);
++    }
+ }
+ 
+ bool is_iwad(const char *path)
+--- a/prboom-go/components/prboom/m_misc.c
++++ b/prboom-go/components/prboom/m_misc.c
+@@ -80,7 +80,7 @@
+ // Retro-ByteBoi: <name>.bak back in place when a power cut came between M_WriteFile's renames (<name> missing)
+ void M_RecoverFile(char const *name)
+ {
+-  static char bak[PATH_MAX + 5]; // static: these run on the power-off path too, deep in the 8 KB main stack
++  static char bak[PATH_MAX + 5]; // static: these run on the power-off path too, deep in the main stack
+   snprintf(bak, sizeof(bak), "%s.bak", name);
+   if (access(name, F_OK) != 0 && access(bak, F_OK) == 0)
+     rename(bak, name);

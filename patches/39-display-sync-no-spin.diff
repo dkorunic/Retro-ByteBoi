@@ -1,0 +1,57 @@
+Retro-ByteBoi: rg_display_sync(true) waits for the display task without spinning.
+
+It looped on uxQueueMessagesWaiting with no yield ("We should probably yield?"): Doom's and Duke's frames (which
+sync before reusing the surface they send) kept core 0 at full load for up to a whole ~31 ms SPI transfer, every
+frame the game drew faster than the display took it. The display task now gives a binary semaphore as it takes a frame
+off its queue; the sync blocks on it, woken at once (a delay of a tick would have cost up to 1 ms a frame).
+
+--- a/components/retro-go/rg_display.c
++++ b/components/retro-go/rg_display.c
+@@ -3,6 +3,13 @@
+ 
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef ESP_PLATFORM
++#include <freertos/FreeRTOS.h>
++#include <freertos/semphr.h>
++// Retro-ByteBoi (patch 39): given by the display task as it takes a frame off its queue (the frame's surface free
++// again), for rg_display_sync(true) to wait on instead of spinning a core for up to a whole transfer (~31 ms)
++static SemaphoreHandle_t frame_taken;
++#endif
+ 
+ #define LCD_BUFFER_LENGTH (RG_SCREEN_WIDTH * 4) // In pixels
+ 
+@@ -369,6 +376,9 @@
+         write_update(msg.dataPtr);
+         // draw_on_screen_display(0, display.screen.height);
+         rg_task_receive(&msg);
++#ifdef ESP_PLATFORM
++        xSemaphoreGive(frame_taken);
++#endif
+ 
+         lcd_sync();
+     }
+@@ -512,7 +522,12 @@
+ bool rg_display_sync(bool block)
+ {
+     while (block && rg_task_messages_waiting(display_task_queue))
+-        continue; // We should probably yield?
++    {
++#ifdef ESP_PLATFORM
++        // Woken as the frame is taken; a give no one waited for only makes this look once more. 10 ms: a safety net
++        xSemaphoreTake(frame_taken, pdMS_TO_TICKS(10));
++#endif
++    }
+     return !rg_task_messages_waiting(display_task_queue);
+ }
+ 
+@@ -646,6 +661,9 @@
+     rg_display_clear(C_BLACK);
+     rg_task_delay(80); // Wait for the screen be cleared before turning on the backlight (40ms doesn't seem to be enough...)
+     lcd_set_backlight(config.backlight);
++#ifdef ESP_PLATFORM
++    frame_taken = xSemaphoreCreateBinary();
++#endif
+     display_task_queue = rg_task_create("rg_display", &display_task, NULL, 4 * 1024, RG_TASK_PRIORITY_6, 1);
+     if (config.border_file)
+         load_border_file(config.border_file);

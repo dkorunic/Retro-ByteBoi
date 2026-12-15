@@ -1,0 +1,18 @@
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -8620,6 +8620,15 @@
+ 
+      kread(recfilep,&ud.reccnt,sizeof(int32_t));
+      kread(recfilep,&ver,sizeof(uint8_t ));
++     // Retro-ByteBoi: no frames (a recording's count is written only by closedemowrite, and only with frames still
++     // buffered: cut off, by a power-off, or closed just after a flush): playback() would load its level and return
++     // at once, again and again, reading no input
++     if(ud.reccnt <= 0)
++     {
++         kclose(recfilep);
++         ud.reccnt = 0;
++         return 0;
++     }
+ 	
+ 	 printf("%s has version = %d\n", fname, ver);
+ 

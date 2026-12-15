@@ -1,0 +1,23 @@
+diff -ru a/Engine/src/tiles.c b/Engine/src/tiles.c
+--- a/Engine/src/tiles.c	2026-12-14 19:08:47.679751993 +0000
++++ b/Engine/src/tiles.c	2026-12-14 19:08:47.695751424 +0000
+@@ -268,11 +268,18 @@
+     /* try dpmi_DETERMINEMAXREALALLOC! */
+     
+     cachesize = max(artsize,1048576);
+-    while ((pic = (uint8_t  *)kkmalloc(cachesize)) == NULL)
++    /* Leave CACHE_RESERVE free after the cache: sound buffers, the music (a parsed song ~6 times its file: shareware's
++       largest, STREETS.MID, 300 KB), retro-go's menus and PNG screenshots allocate later. */
++#define CACHE_RESERVE (640*1024)
++    while ((pic = (uint8_t  *)kkmalloc(cachesize + CACHE_RESERVE)) == NULL)
+     {
+         cachesize -= 65536L;
+         if (cachesize < 65536) return(-1);
+     }
++    kkfree(pic);
++    pic = (uint8_t  *)kkmalloc(cachesize);
++    if (pic == NULL)
++        return(-1);
+     initcache(pic,cachesize);
+     
+     for(i=0; i<MAXTILES; i++)

@@ -1,0 +1,12 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -3123,7 +3123,8 @@
+ 			// display the button list
+ 			for(i=0; i<(MAXMOUSEAXES*2); i++)
+ 			{
+-				*tempbuf = 0;
++				// Retro-ByteBoi: text, not tempbuf: text was never cleared, so strcat ran past its 512 bytes on the stack
++				*text = 0;
+ 				switch(i)
+ 				{
+ 					case 0:

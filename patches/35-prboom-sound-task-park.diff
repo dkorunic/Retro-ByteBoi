@@ -1,0 +1,39 @@
+Retro-ByteBoi: Doom's sound task parked at shutdown, as Duke's audio task. Once retro-go's rg_audio_deinit has taken
+the output down (after RG_EVENT_SHUTDOWN), rg_audio_submit returns at once (patch 31), and the task, which nothing
+else paces, spun on core 1 until the deep sleep or restart (1-2 s): harmless (the display and input tasks there
+rank above it, the task watchdog is off), but a core's worth of busy loop. The shutdown handler now parks it first:
+it ends the buffer it's on within the handler's 50 ms wait, then sleeps 100 ms at a time without touching the
+channels, the music or the output.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -97,6 +97,7 @@
+ 
+ static channel_t channels[NUM_MIX_CHANNELS];
+ static rg_mutex_t *channels_lock; // created by I_InitSound
++static volatile bool sound_parked; // Retro-ByteBoi (patch 35): retro-go is taking the output down (RG_EVENT_SHUTDOWN)
+ // Retro-ByteBoi: a sound is read when first played and its lump stays locked while in use, then is unlocked (purgeable
+ // cache) once unused for SFX_RELEASE_MS: retro-go locked every one at start-up, PSRAM the zone could never purge
+ // (Freedoom 1's sounds 1.4 MB, Freedoom 2's 2.4 MB, of ~4.2): textures then failed to find room. The wait outlasts
+@@ -543,6 +544,13 @@
+     static voice_t voices[NUM_MIX_CHANNELS];
+     while (1)
+     {
++        // Retro-ByteBoi: without an output rg_audio_submit returns at once, and this loop would spin until the
++        // sleep or restart; parked, as Duke's audio task
++        if (sound_parked)
++        {
++            rg_task_delay(100);
++            continue;
++        }
+         bool haveMusic = snd_MusicVolume > 0 && musicPlaying;
+         bool haveSFX = false;
+ 
+@@ -788,6 +796,7 @@
+     {
+         // Retro-ByteBoi: silence first, then free: the sound task mixes from sound lumps in the zone heap, and power_off
+         // now comes here at every auto-sleep. 50 ms: longer than a mix of one buffer (a tic).
++        sound_parked = true; // patch 35: done after the buffer it's on, within the wait below
+         rg_audio_set_mute(true);
+         musicPlaying = false;
+         lock_channels(true);

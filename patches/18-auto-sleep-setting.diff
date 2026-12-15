@@ -1,0 +1,75 @@
+Retro-ByteBoi: the auto-sleep time as a setting, as the stock firmware's "Auto shutdown": Off, 1, 5, 15 or 30
+minutes without input, 5 by default (stock: Off; patch 11 had a fixed 2), in retro-go's options menu (C + Up),
+stored with retro-go's settings. The screen still dims 10 s before.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -143,12 +143,14 @@
+     //
+ }
+ 
+-// Retro-ByteBoi power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after 2 minutes without input (the
+-// screen dims 10 s before), a blinking battery below 15% and a shutdown when it's empty, both unless charging.
++// Retro-ByteBoi power management, as CGB-Bit's and Anarch-Bit's: auto-sleep after some minutes without input (the
++// screen dims 10 s before; a setting, patch 18), a blinking battery below 15% and a shutdown when it's empty, both unless charging.
+ // Sleep is the ByteBoi's power-off, as ByteBoi-Library's shutdown(): deep sleep with no wake-up source until the
+ // power switch cycles. Before it, a game in progress is saved and resumes at the next power-on, once.
+-#define SLEEP_US (120 * 1000000LL)
+-#define DIM_US (SLEEP_US - 10 * 1000000LL)
++#define DIM_BEFORE_US (10 * 1000000LL)
++static const char *SETTING_AUTO_SLEEP = "AutoSleep";
++static const int sleep_choices[] = {0, 1, 5, 15, 30}; // minutes, the stock firmware's "Auto shutdown"; 0 = off
++static int sleep_minutes = 5;
+ #define LOW_BATTERY 15.f           // ByteBoi-Library's lowest battery icon level
+ #define EMPTY_US (10 * 1000000LL)  // empty (0%: 3650 mV, as ByteBoi-Library) for 10 s: single readings are noisy
+ #define RESUME_SLOT 99             // past the menu's slots 0-7: sav<mission>-99.dsg in the save folder
+@@ -243,9 +245,9 @@
+             backlight_fade(100, 200, LEDC_FADE_NO_WAIT);
+         dimmed = false;
+     }
+-    else if (now - activity >= SLEEP_US)
++    else if (sleep_minutes && now - activity >= sleep_minutes * 60 * 1000000LL)
+         power_off(NULL);
+-    else if (now - activity >= DIM_US && !dimmed)
++    else if (sleep_minutes && now - activity >= sleep_minutes * 60 * 1000000LL - DIM_BEFORE_US && !dimmed)
+     {
+         backlight_fade(25, 500, LEDC_FADE_NO_WAIT);
+         dimmed = true;
+@@ -627,6 +629,7 @@
+     snd_MusicVolume = 15;
+     snd_SfxVolume = 15;
+     usegamma = rg_settings_get_number(NS_APP, SETTING_GAMMA, 0);
++    sleep_minutes = rg_settings_get_number(NS_APP, SETTING_AUTO_SLEEP, 5);
+ }
+ 
+ static bool screenshot_handler(const char *filename, int width, int height)
+@@ -690,9 +693,29 @@
+     return rg_extension_match(path, "wad zip");
+ }
+ 
++// The options menu's "Auto sleep": cycles through sleep_choices (a stored value not among them counts as the last)
++static rg_gui_event_t auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
++{
++    int n = RG_COUNT(sleep_choices), i = 0;
++    while (i < n - 1 && sleep_choices[i] != sleep_minutes)
++        i++;
++    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
++    {
++        i = (i + (event == RG_DIALOG_NEXT ? 1 : n - 1)) % n;
++        sleep_minutes = sleep_choices[i];
++        rg_settings_set_number(NS_APP, SETTING_AUTO_SLEEP, sleep_minutes);
++    }
++    if (sleep_minutes)
++        sprintf(option->value, "%d min", sleep_minutes);
++    else
++        strcpy(option->value, _("Off"));
++    return RG_DIALOG_VOID;
++}
++
+ static void options_handler(rg_gui_option_t *dest)
+ {
+     *dest++ = (rg_gui_option_t){0, _("Gamma Boost"), "-", RG_DIALOG_FLAG_NORMAL, &gamma_update_cb};
++    *dest++ = (rg_gui_option_t){0, _("Auto sleep"), "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb};
+     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
+ }
+ 

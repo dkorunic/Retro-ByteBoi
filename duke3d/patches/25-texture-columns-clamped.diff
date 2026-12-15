@@ -1,0 +1,38 @@
+--- a/Engine/src/engine.c
++++ b/Engine/src/engine.c
+@@ -641,11 +641,15 @@
+         }
+     }
+ 
+-    if (lwall[pvWalls[z].screenSpaceCoo[0][VEC_COL]] < 0)
+-        lwall[pvWalls[z].screenSpaceCoo[0][VEC_COL]] = 0;
+-    
+-    if ((lwall[pvWalls[z].screenSpaceCoo[1][VEC_COL]] >= walxrepeat) && (walxrepeat))
+-        lwall[pvWalls[z].screenSpaceCoo[1][VEC_COL]] = walxrepeat-1;
++    // Retro-ByteBoi: every column into the texture, not only the ends: with bot near 0 between them (seen edge-on)
++    // the steps go wild, and a negative column (also from the flip below) read before the tile: a fault
++    for(x=pvWalls[z].screenSpaceCoo[0][VEC_COL]; x<=pvWalls[z].screenSpaceCoo[1][VEC_COL]; x++)
++    {
++        if (lwall[x] < 0)
++            lwall[x] = 0;
++        if ((lwall[x] >= walxrepeat) && (walxrepeat))
++            lwall[x] = walxrepeat-1;
++    }
+     
+     if (wal->cstat&8)
+     {
+@@ -5159,8 +5163,12 @@
+             lwall[x-1] = ((i+z)>>9);
+         }
+ 
+-        if (lwall[pvWalls[MAXWALLSB-1].screenSpaceCoo[0][VEC_COL]] < 0) lwall[pvWalls[MAXWALLSB-1].screenSpaceCoo[0][VEC_COL]] = 0;
+-        if (lwall[pvWalls[MAXWALLSB-1].screenSpaceCoo[1][VEC_COL]] >= spriteDim.width) lwall[pvWalls[MAXWALLSB-1].screenSpaceCoo[1][VEC_COL]] = spriteDim.width-1;
++        // Retro-ByteBoi: every column, as prepwall's (a wall sprite seen edge-on read megabytes before its tile)
++        for(x=pvWalls[MAXWALLSB-1].screenSpaceCoo[0][VEC_COL]; x<=pvWalls[MAXWALLSB-1].screenSpaceCoo[1][VEC_COL]; x++)
++        {
++            if (lwall[x] < 0) lwall[x] = 0;
++            if (lwall[x] >= spriteDim.width) lwall[x] = spriteDim.width-1;
++        }
+ 
+         if ((swapped^((cstat&4)>0)) > 0)
+         {

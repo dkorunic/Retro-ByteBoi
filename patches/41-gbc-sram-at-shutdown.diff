@@ -1,0 +1,22 @@
+Retro-ByteBoi: the Game Boy emulator writes the cartridge's save RAM at retro-go's shutdown.
+
+Patch 38's auto-sleep and empty-battery power-off go through retro-go's sleep, whose RG_EVENT_SHUTDOWN no emulator
+handled: gnuboy saved its SRAM only when MENU opened retro-go's menu, or on its autosave timer (off by default), so an
+in-game save made since was lost at the power-off. Saved at RG_EVENT_SHUTDOWN too, when changed (none before a ROM
+with a battery is loaded). The other emulators here keep no save RAM.
+
+--- a/retro-core/main/main_gbc.c
++++ b/retro-core/main/main_gbc.c
+@@ -41,6 +41,12 @@
+     {
+         rg_display_submit(currentUpdate, 0);
+     }
++    // Retro-ByteBoi (patch 41): the cartridge's save RAM before the auto-sleep's or the empty battery's power-off
++    // (patch 38), as at MENU: it was saved only there or by the autosave timer (off by default), and lost here
++    else if (event == RG_EVENT_SHUTDOWN && gnuboy_sram_dirty())
++    {
++        gnuboy_save_sram(sramFile, false);
++    }
+ }
+ 
+ static bool screenshot_handler(const char *filename, int width, int height)

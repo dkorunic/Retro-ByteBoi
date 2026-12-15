@@ -1,0 +1,98 @@
+Retro-ByteBoi: fixes from a review of the multi-app firmware (launcher, retro-core, prboom-go, gwenesis):
+- Resume with the launcher's "Startup: Launcher" (games started once, RG_BOOT_ONCE): retro-go made the launcher the
+  next boot when Doom started, so a game stored at an auto-sleep or empty battery waited in resume.txt and loaded at
+  some later Doom start, whatever WAD was picked. store_resume now makes Doom the next boot, once again.
+- The backlight and amplifier holds of Doom's power-off are released in the target's RG_CUSTOM_PLATFORM_INIT now,
+  which every app runs (the launcher may boot next): app_main's own release goes.
+- rg_system_sleep waits for the keys' release for at most 1 s, not forever: a key held down (the ByteBoi in a bag)
+  kept it on after an empty battery's power-off. The wait guards resets against strapping pins and a held key
+  starting recovery mode; after deep sleep with no wake source the next start is a power-on, and the ByteBoi's keys
+  are on a shift register, not strapping pins. Restart and halt still wait.
+
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -866,7 +866,7 @@
+         app.handlers.event(event, arg);
+ }
+ 
+-static void shutdown_cleanup(void)
++static void shutdown_cleanup(int keys_timeout_ms)
+ {
+     exitCalled = true;
+     rg_display_clear(C_BLACK);                // Let the user know that something is happening
+@@ -875,7 +875,7 @@
+     rg_audio_deinit();                        // Disable sound ASAP to avoid audio garbage
+     // rg_system_save_time();                    // RTC might save to storage, do it before
+     rg_storage_deinit();                      // Unmount storage
+-    rg_input_wait_for_key(RG_KEY_ALL, 0, -1); // Wait for all keys to be released (boot is sensitive to GPIO0,32,33)
++    rg_input_wait_for_key(RG_KEY_ALL, 0, keys_timeout_ms); // Wait for all keys to be released (boot is sensitive to GPIO0,32,33)
+     rg_input_deinit();                        // Now we can shutdown input
+     rg_i2c_deinit();                          // Must be after input, sound, and rtc
+     rg_display_deinit();                      // Do this very last to reduce flicker time
+@@ -884,7 +884,7 @@
+ void rg_system_shutdown(void)
+ {
+     RG_LOGW("Halting system!");
+-    shutdown_cleanup();
++    shutdown_cleanup(-1);
+ #ifdef ESP_PLATFORM
+     vTaskSuspendAll();
+     while (1)
+@@ -897,7 +897,7 @@
+ void rg_system_sleep(void)
+ {
+     RG_LOGW("Going to sleep!");
+-    shutdown_cleanup();
++    shutdown_cleanup(1000); // Retro-ByteBoi: a key held down (in a bag) mustn't keep it awake on an empty battery
+     rg_task_delay(1000);
+ #ifdef ESP_PLATFORM
+     esp_deep_sleep_start();
+@@ -909,7 +909,7 @@
+ void rg_system_restart(void)
+ {
+     RG_LOGW("Restarting system!");
+-    shutdown_cleanup();
++    shutdown_cleanup(-1);
+ #ifdef ESP_PLATFORM
+     esp_restart();
+ #else
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -46,6 +46,7 @@
+ #include <driver/gpio.h>
+ #include <driver/ledc.h>
+ #include <esp_sleep.h>
++#include <esp_ota_ops.h>
+ #include <esp_adc_cal.h>
+ #endif
+ #include <limits.h>
+@@ -206,6 +207,19 @@
+     bool ok = f && fprintf(f, "%s\n%s\n%s\n", iwad_path, pwad_path, save) > 0;
+     ok = f && fclose(f) == 0 && ok;
+     RG_LOGI("Resume %s\n", ok ? "stored" : "store failed");
++    // The launcher's "Startup: Launcher" starts games once (RG_BOOT_ONCE): retro-go made the launcher the next boot
++    // when Doom started, so the record would wait for a later Doom start, with any WAD. Doom once more instead.
++    if (ok && (app->bootFlags & RG_BOOT_ONCE))
++    {
++        // shortcut: retro-go's private boot.json key (rg_system.c's SETTING_BOOT_FLAGS), recheck on retro-go updates.
++        // Delete first: it marks boot.json changed, as its values are still the same in memory (retro-go only
++        // deleted the file), so the commit writes them back.
++        rg_settings_delete(NS_BOOT, "BootFlags");
++        rg_settings_set_number(NS_BOOT, "BootFlags", app->bootFlags);
++        rg_settings_commit();
++        if (esp_ota_set_boot_partition(esp_ota_get_running_partition()) != ESP_OK)
++            RG_LOGE("Resume: Doom not set as the next boot, the record waits for a later Doom start\n");
++    }
+ }
+ 
+ // ByteBoi-Library's shutdown(): backlight and amplifier off and held so in deep sleep, no wake-up source
+@@ -732,9 +746,6 @@
+         .options = &options_handler,
+     };
+ 
+-    gpio_hold_dis(RG_GPIO_LCD_BCKL); // held at the last power-off (power_off): latched after a reset otherwise
+-    gpio_hold_dis(RG_GPIO_SND_AMP_ENABLE);
+-    gpio_deep_sleep_hold_dis();
+     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
+     battery_trusted = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||

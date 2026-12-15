@@ -1,0 +1,38 @@
+Retro-ByteBoi: standalone firmware has no launcher passing a file, so with none, pick any WAD (.wad, .zip) in
+roms/doom first; a PWAD then asks for its IWAD as before.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -524,6 +524,11 @@
+     return header[0] == 'I' && header[1] == 'W';
+ }
+ 
++static bool is_wad(const char *path)
++{
++    return rg_extension_match(path, "wad zip");
++}
++
+ static void options_handler(rg_gui_option_t *dest)
+ {
+     *dest++ = (rg_gui_option_t){0, _("Gamma Boost"), "-", RG_DIALOG_FLAG_NORMAL, &gamma_update_cb};
+@@ -551,11 +556,16 @@
+ 
+     const char *iwad = NULL;
+     const char *pwad = NULL;
++    const char *rom = app->romPath;
+ 
+-    if (is_iwad(app->romPath))
+-        iwad = app->romPath;
+-    else
+-        pwad = app->romPath;
++    // No launcher passed a file (standalone firmware): pick any WAD, a PWAD then asks for its IWAD below
++    if (!rom || !*rom)
++        rom = rg_gui_file_picker("Select WAD file", I_DoomExeDir(), is_wad, false, false) ?: "";
++
++    if (is_iwad(rom))
++        iwad = rom;
++    else if (*rom)
++        pwad = rom;
+ 
+     if (!iwad)
+     {

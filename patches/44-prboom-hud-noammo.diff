@@ -1,0 +1,26 @@
+Retro-ByteBoi: the full-screen HUD's weapon list (hud_weapstr) read plr->ammo[weaponinfo[w].ammo] and
+plr->maxammo[...] for every weapon, the fist and chainsaw too, whose ammo is am_noammo (5): past the 4-entry
+arrays (UBSan in the PC smoke test's soak: index 5 out of bounds in HU_Drawer). Read after the ownership check,
+0 for am_noammo (those are coloured by berserk, not ammo; fullammo 0 makes ammopct 100), as patch 08.
+
+--- a/prboom-go/components/prboom/hu_stuff.c	2026-12-15 20:01:19.281106524 +0000
++++ b/prboom-go/components/prboom/hu_stuff.c	2026-12-15 20:01:19.297105953 +0000
+@@ -992,14 +992,14 @@
+         }
+         if (!ok) continue;
+ 
+-        ammo = plr->ammo[weaponinfo[w].ammo];
+-        fullammo = plr->maxammo[weaponinfo[w].ammo];
+-        ammopct=0;
+-
+         // skip weapons not currently posessed
+         if (!plr->weaponowned[w])
+           continue;
+ 
++        // am_noammo (fist, chainsaw) is past the 4-entry arrays
++        ammo = weaponinfo[w].ammo < NUMAMMO ? plr->ammo[weaponinfo[w].ammo] : 0;
++        fullammo = weaponinfo[w].ammo < NUMAMMO ? plr->maxammo[weaponinfo[w].ammo] : 0;
++
+         ammopct = fullammo? (100*ammo)/fullammo : 100;
+ 
+         // display each weapon number in a color related to the ammo for it

@@ -1,0 +1,16 @@
+Retro-ByteBoi: M_WriteFile ignored fclose's result, so a save whose last buffer never reached the SD card (card
+full or failing) was reported as saved and left truncated; loading it unarchives past the end of the data before
+the end-marker check. A failed fclose now fails the write and removes the file, as a failed fwrite did.
+
+--- a/prboom-go/components/prboom/m_misc.c
++++ b/prboom-go/components/prboom/m_misc.c
+@@ -87,7 +87,8 @@
+ 
+   I_BeginRead();                       // Disk icon on
+   length = fwrite(source, length, 1, fp);   // Write data
+-  fclose(fp);
++  if (fclose(fp))                      // Retro-ByteBoi: the data may not have reached the card
++    length = 0;
+   I_EndRead();                         // Disk icon off
+ 
+   if (!length)                         // Remove partially written file

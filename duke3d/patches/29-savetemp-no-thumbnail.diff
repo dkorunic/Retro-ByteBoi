@@ -1,0 +1,13 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -155,6 +155,10 @@
+ {
+     int fp;
+ 
++    // Retro-ByteBoi: the screen capture's tile is NULL when displayrooms drew nothing (player outside every sector):
++    // a write from address 0 faults on the ESP32. Nothing reads the file back
++    if (daptr == NULL)
++        return;
+     fp = open(fn,O_WRONLY|O_CREAT|O_TRUNC|O_BINARY,S_IRUSR|S_IWUSR|S_IRGRP|S_IWGRP);
+ 
+     write(fp,(uint8_t  *)daptr,dasiz);

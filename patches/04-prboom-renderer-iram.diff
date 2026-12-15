@@ -1,0 +1,62 @@
+Retro-ByteBoi: the renderer's hot functions run from internal RAM (IRAM) through an ESP-IDF linker fragment; on the
+ESP32 one cache per core serves both flash code and PSRAM data, which Doom's textures and zone heap fill.
+
+--- a/prboom-go/components/prboom/CMakeLists.txt
++++ b/prboom-go/components/prboom/CMakeLists.txt
+@@ -1,6 +1,7 @@
+ set(COMPONENT_SRCDIRS ".")
+ set(COMPONENT_ADD_INCLUDEDIRS ".")
+ set(COMPONENT_REQUIRES "retro-go")
++set(COMPONENT_ADD_LDFRAGMENTS "linker.lf")
+ register_component()
+ 
+ rg_setup_compile_options(
+--- /dev/null
++++ b/prboom-go/components/prboom/linker.lf
+@@ -0,0 +1,46 @@
++# The renderer's per-pixel, per-column and per-plane functions run from internal RAM (IRAM). On the ESP32 each core's
++# cache serves both flash code and PSRAM data, and Doom keeps its textures, flats and zone heap in PSRAM, so
++# rendering would keep evicting its own code. The column and span drawers are the point-filtered ones (m_misc.c's
++# default filters); the other filters' variants stay in flash. The sprite code goes whole (r_things.o, 5 KB): its
++# drawer is a compiler clone (R_DrawVisSprite$isra$0) that a fragment can't name. The 8-bit column drawers write to a
++# buffer the R_Flush* functions copy to the screen, every pixel: they go too, as R_FindPlane (per seg). ~19 KB in all.
++[mapping:prboom]
++archive: libprboom.a
++entries:
++    r_draw:R_DrawColumn8_PointUV (noflash)
++    r_draw:R_DrawColumn8_PointUV_PointZ (noflash)
++    r_draw:R_DrawTLColumn8_PointUV (noflash)
++    r_draw:R_DrawTLColumn8_PointUV_PointZ (noflash)
++    r_draw:R_DrawTranslatedColumn8_PointUV (noflash)
++    r_draw:R_DrawTranslatedColumn8_PointUV_PointZ (noflash)
++    r_draw:R_DrawFuzzColumn8_PointUV (noflash)
++    r_draw:R_DrawFuzzColumn8_PointUV_PointZ (noflash)
++    r_draw:R_DrawSpan8_PointUV_PointZ (noflash)
++    r_draw:R_DrawSpan (noflash)
++    r_draw:R_FlushColumns (noflash)
++    r_draw:R_FlushWhole8 (noflash)
++    r_draw:R_FlushHT8 (noflash)
++    r_draw:R_FlushQuad8 (noflash)
++    r_draw:R_FlushWholeTL8 (noflash)
++    r_draw:R_FlushHTTL8 (noflash)
++    r_draw:R_FlushQuadTL8 (noflash)
++    r_draw:R_FlushWholeFuzz8 (noflash)
++    r_draw:R_FlushHTFuzz8 (noflash)
++    r_draw:R_FlushQuadFuzz8 (noflash)
++    r_plane:R_FindPlane (noflash)
++    r_plane:R_DupPlane (noflash)
++    r_plane:R_MapPlane (noflash)
++    r_plane:R_DrawPlanes (noflash)
++    r_plane:R_CheckPlane (noflash)
++    r_segs:R_StoreWallRange (noflash)
++    r_segs:R_ScaleFromGlobalAngle (noflash)
++    r_segs:R_RenderMaskedSegRange (noflash)
++    r_bsp:R_RenderBSPNode (noflash)
++    r_main:R_PointToAngle (noflash)
++    r_main:R_PointOnSide (noflash)
++    r_main:R_PointOnSegSide (noflash)
++    r_data:R_GetTextureColumn (noflash)
++    r_patch:R_GetPatchColumn (noflash)
++    r_patch:R_GetPatchColumnClamped (noflash)
++    r_patch:R_GetPatchColumnWrapped (noflash)
++    r_things (noflash)

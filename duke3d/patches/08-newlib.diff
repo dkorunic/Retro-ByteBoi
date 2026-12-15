@@ -1,0 +1,57 @@
+diff -ru a/Engine/src/filesystem.c b/Engine/src/filesystem.c
+--- a/Engine/src/filesystem.c	2026-12-14 19:07:57.749529158 +0000
++++ b/Engine/src/filesystem.c	2026-12-14 19:07:57.753529017 +0000
+@@ -410,7 +410,7 @@
+ 	
+ }
+ 
+-#if defined(__APPLE__) || defined(__linux__)
++#if defined(__APPLE__) || defined(__linux__) || defined(__NEWLIB__)
+ int32_t filelength(int32_t fd){
+     struct stat stats;
+     fstat(fd, &stats);
+diff -ru a/Game/src/game.c b/Game/src/game.c
+--- a/Game/src/game.c	2026-12-14 19:07:29.346540105 +0000
++++ b/Game/src/game.c	2026-12-14 19:07:29.370539250 +0000
+@@ -8082,7 +8082,7 @@
+ #ifdef __linux__
+         if (dukeGRP_Match(dirEntry->d_name, _D_EXACT_NAMLEN(dirEntry)))
+ #else
+-        if (dukeGRP_Match(dirEntry->d_name,dirEntry->d_namlen))
++        if (dukeGRP_Match(dirEntry->d_name,strlen(dirEntry->d_name)))
+ #endif
+         {
+             sprintf(groupfilefullpath,"%s",dirEntry->d_name);
+diff -ru a/Game/src/global.c b/Game/src/global.c
+--- a/Game/src/global.c	2026-12-14 19:07:29.346540105 +0000
++++ b/Game/src/global.c	2026-12-14 19:07:29.370539250 +0000
+@@ -780,7 +780,7 @@
+   Stolen for Duke3D, too.
+  */
+  
+-#if PLATFORM_UNIX
++#if PLATFORM_UNIX && !defined(__NEWLIB__) /* newlib has strlwr, strupr, itoa */
+ uint8_t  *strlwr(uint8_t  *s)
+ {
+ 	uint8_t  *p = s;
+@@ -822,6 +822,8 @@
+ 	return string;
+ }
+ 
++#endif
++#if PLATFORM_UNIX
+ uint8_t  *ltoa(int32_t value, uint8_t  *string, int radix)
+ {
+ 	switch (radix) {
+diff -ru a/Game/src/global.h b/Game/src/global.h
+--- a/Game/src/global.h	2026-12-14 19:07:29.342540246 +0000
++++ b/Game/src/global.h	2026-12-14 19:07:29.370539250 +0000
+@@ -9,6 +9,8 @@
+ #ifndef Duke3D_global_h
+ #define Duke3D_global_h
+ 
++#include <sys/types.h> /* BYTE_ORDER: newlib defines it here, glibc too */
++
+ void FixFilePath(char  *filename);
+ int FindDistance3D(int ix, int iy, int iz);
+ void Shutdown(void);

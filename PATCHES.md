@@ -1,0 +1,141 @@
+# Patches
+
+`tools/build.sh` copies the `retro-go` submodule (never edited in place) to `build/retro-go/`, adds the
+`target/byteboi-2` target and applies `patches/*.diff` in name order without fuzz: a patch that no longer fits
+fails the build. Duke Nukem 3D's patches to the `chocolate_duke3D` submodule are in `duke3d/patches/`, applied the
+same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists.
+
+## retro-go and Doom (`patches/`)
+
+- 01-04: the target's registration, run-time choice of SD interface (SPI or SDMMC), a WAD picker when Doom
+  starts without a file (from the time Doom was the only app; the launcher passes one), and the renderer's
+  hot functions in internal RAM.
+- 05-09: engine bugs the PC smoke test found, all bad reads: patch headers read misaligned from the embedded
+  `prboom.wad`, a flag defined as 1 byte but read as 4, the sky and wall renderers reading past their trig
+  tables, the status bar's ammo colour reading past `maxammo` with the fist or chainsaw.
+- 10-12: auto-sleep, the battery warning and shutdown, resume (an immediate save, `G_SaveGameNow`, and a record
+  of the WADs; the next boot loads it with `-loadgame`), and the statistics line in the log with a meaningful
+  `BUSY`.
+- 13-15: from a review of the device code: the SDMMC lines' internal pull-ups (v2.6's SD data line has no
+  external one), a save whose final write to the card failed no longer counts as saved, and the wait for the
+  next tic sleeps (with the target's 1 kHz FreeRTOS tick) and is counted as waiting in `BUSY`.
+- 16: savegames survive a power cut while being written: written whole to `<name>.tmp`, the old file kept as
+  `<name>.bak` until the new one is in place, and put back from it when needed.
+- 17: the hardware revision, read at boot as ByteBoi-Library does (eFuse; for a v1.x, whether v1.0's I/O
+  expander answers on I2C); a v1.0 is refused, in every app (since 38: switched off at once).
+- 18: the auto-sleep time as a setting (Off, 1, 5, 15, 30 minutes; 5 by default), as the stock firmware's.
+- 19: with all 8 sound channels busy, a new sound replaces the oldest one, not always channel 0's.
+- 20: from a second review: dimming and undimming the screen no longer stall the game for up to half a second,
+  and Doom's argument list has room to spare.
+- 21: from a review of the multi-app firmware: with the launcher's "Startup: Launcher" a game stored at an
+  auto-sleep resumes at the next power-on (it waited for a later Doom start, with any WAD); every app releases
+  the screen and speaker pins Doom's power-off holds (target config.h); a key held down no longer keeps the
+  ByteBoi on after an empty battery's power-off.
+- 22: no battery warning or shutdown in Doom on a v1.1, whose battery reading was an estimate (until 32).
+- 23: the `duke3d` app in `rg_tool.py`'s app table, and its launcher tab.
+- 24: retro-core without SNES, Atari Lynx, Game & Watch and ColecoVision, to make room for Duke Nukem 3D.
+- 25: the display's SPI mode as a target setting (`RG_SCREEN_SPI_MODE`): the ByteBoi's ST7789, without a CS
+  line, runs in mode 3, as in ByteBoi-Library.
+- 26: Doom's tic clock in 64 bits: it overflowed 10 minutes after power-on, then every ~20 minutes, jumping back
+  (a burst of game tics; during a screen wipe, a hang).
+- 27: sound effects read when first played and freed once unused, not all held in memory from start-up.
+- 28-30: from a third review: zipped WADs (loaded whole into memory) no longer crash on sounds and levels whose
+  data sits at an odd address; a resume works without a `retro-go/saves/doom` folder; a key held down no longer
+  keeps the ByteBoi awake; sounds no longer get lost when started as another channel ends, and long ones play to
+  their end.
+- 31: sound sent while retro-go's menu changes the volume or rate waits for it, rather than being dropped with an
+  error.
+- 32: the battery read as ByteBoi-Library reads it (2.x at the ADC's 2.5 dB range, 1.1 and uncalibrated chips with
+  its fits to the counts), and Doom's warning and shutdown at its thresholds, on every revision.
+- 33: from a review: Doom's sounds can be stopped (a far or removed thing's sound no longer plays to its end);
+  retro-go's Speed 0.5x, below the speaker's lowest output rate, goes back to 1x.
+- 34: a frame goes out over SPI while Doom draws the next one (retro-go waited for the whole ~31 ms transfer after
+  every frame), as in Duke Nukem 3D; the low-battery icon now blinks everywhere on the screen.
+- 35: Doom's sound task rests at power-off and quit, as Duke's, instead of spinning a CPU core until the end.
+- 36: Doom's mixer plays every sample: it skipped the lowest one (value 0) as if silent, clipping loud sounds,
+  and centred them a step off.
+- 37: from a review: Doom's music player locked against its sound task (a song change could free a song the other
+  core was playing: a crash), its clock no longer jumps when the speed changes (a burst of game tics), and a sound
+  without a sample rate is refused rather than held forever.
+- 38: auto-sleep and the empty battery's power-off in the launcher and the emulators ("Auto sleep" in their
+  options, 5 minutes by default; dimmed 10 s before); a v1.0 switched off before anything drives its pins as a
+  2.x's; its I2C probe frees a bus a reset left held.
+- 39: waiting for the display to take a frame (Doom's and Duke Nukem 3D's, every frame) sleeps instead of keeping
+  a CPU core busy for up to a whole transfer.
+- 40: Doom and Duke Nukem 3D auto-sleep and switch off on an empty battery in retro-go's menus too (and Doom's WAD
+  picker): left in one, the ByteBoi ran its battery down. Doom saves the game to resume as usual; Duke can't save
+  from a menu and switches off without the save after 15 s.
+- 41: the Game Boy emulator writes the cartridge's save before an auto-sleep or empty-battery power-off (it did
+  only when MENU opened retro-go's menu: an in-game save made since was lost).
+- 42: the music synth's buffer holds 256 samples, not a second's (88 KB of PSRAM in Doom, 44 KB in Duke).
+- 43: the log's statistics line also gives the least stack left among the other tasks (`TASKS:`), which the
+  emulator test checks: Doom's sound task had 608 bytes of its 2 KB left; 3 KB now.
+- 44: the full-screen HUD's weapon list read past the ammo arrays for the fist and chainsaw, as the status bar did
+  before patch 08 (the smoke test's soak found it).
+- 45: retro-go's Speed refuses 0.5x, which took every app's sound rate under the internal DAC's minimum (19532 Hz):
+  ESP-IDF logged an error and set a bad clock divider anyway, so the sound came out wrong.
+- 46: Doom's WAD pickers honour the "Auto sleep" setting (it was read only once the game started: in a picker the
+  ByteBoi slept after 5 minutes, even with it off).
+- 47: loading a game from the menu during a title demo crashed when the demo is viewed from player 2 (Freedoom 2's
+  second, a co-op recording): the game kept the demo's view of a player the save doesn't have (upstream's; the smoke
+  test's soak found it).
+
+## Duke Nukem 3D (`duke3d/patches/`)
+
+The `duke3d` app is its platform layer (`duke3d/port/`: display, input, sound, file paths in place of the SDL
+ones) on retro-go (`duke3d/main/main.c`), plus these patches to the game, applied into
+`build/retro-go/duke3d/chocolate`:
+
+- The ESP32 faults on misaligned 16/32-bit reads: the VOC, LZW, cache, ANM cutscene and WAV header reads are made
+  safe (03, 05, 06, 14; the shareware has no cutscenes).
+- newlib (08); no keyboard for a save's name: a save is named after its level (04); mono 11 kHz sound with 8
+  voices (07); memory: 640 KB left after the art cache (09), and tables sized for 320x200, not 1600x1200 (10).
+- Resume: an 11th save slot (`gameR.sav`, loaded at start by `/10`) and a hook in the game's main loop where the
+  power-off saves, not while a level loads (11). Auto-sleep, the battery handling and the power-off are Doom's,
+  in `duke3d/main/main.c`; the resume save is in `duke3d/port/resume.c`.
+- Saves written whole before they replace the old one (12, `duke3d/port/saves.c`, as Doom's patch 16).
+- A save's thumbnail taken when the menu hasn't (the power-off's save) (13), and a blank one when the player is
+  outside the map (clipping) (17).
+- The GRP known by its size, not a CRC of the whole file (02: a 1 MB buffer, and all of a 44 MB GRP read at every
+  start); the GRP the launcher picked (15), and the default key bindings whatever `DUKE3D.CFG` says (16).
+- `DUKE3D.CFG` written once at a quit from the game's menu (18: the second write used freed memory, a crash).
+- Waits sleep between looks instead of keeping a CPU core busy: for the skill's sound at a new game (01), on
+  screens that wait for a key (19: the shareware's ordering screens, the episode ends), and on the 7 s logo at
+  start, which a key now skips (32: no buttons were read there).
+- The sound mixer and reverb in `float`, which the ESP32's FPU does (20: `double` was done in software, per
+  sample); a sound's start and counts under the mixer's lock (21: a race with the other core could silence a
+  looped sound for good).
+- Yes/no prompts keep the menu's position (22: their cursor code, a list of no items, set it to 0, or with Up
+  held to -1, which no key then answered as Escape; the save menu after "overwrite?"'s No read before its
+  names; the soak found it).
+- The console ignores a command of only spaces (23: it was compared as a NULL, a crash; the console has no button
+  of its own, but the game's key setup menu can bind it to one; the soak found it).
+- A recorded demo with no frames is skipped (24: its count is written only when a recording ends with frames still
+  buffered, so one cut off by a power-off said 0; the title then loaded its level again and again, reading no
+  buttons, until the file was deleted; the soak recorded one).
+- Every column of a wall and a wall sprite stays inside its texture (25: only the end columns were kept so; a
+  wall sprite seen edge-on stepped thousands of columns past its texture and read megabytes before it, a crash;
+  the soak found it).
+- A monster pushed outside every sector is put back without reading a sector that isn't there (26: its check
+  for a lizard in water read the sector before the first, index -1, before the move was undone; the soak found
+  it).
+- The mouse setup's digital axes page writes its row names safely (27: it cleared another buffer than the one it
+  appended them to, so the names ran past the end of their 512 bytes on the stack; the soak found it).
+- The reverb's buffer is freed under the mixer's lock (28: leaving an echo area freed it while the mixer, on the
+  other core, could be reading it: a crash).
+- No screen-capture file without a capture (29: the save menu wrote 16 KB from a NULL tile when the player was
+  outside every sector, a fault on the ESP32; the PC's write just fails).
+- Every end of a sound lowers its counts under the mixer's lock (30: the game's own stops ran the callback
+  without it, racing the mixer's ends on the other core, as patch 21's starts did).
+- The external CON files' version prompts answer yes, the GRP's own CONs (31: they waited for a key on the serial
+  port forever; patch 02 had answered the GRP's).
+
+Outside the patches: the music has a lock of its own, so the game's sound calls don't wait for its rendering,
+and isn't rendered while paused or silent. The game's 1.9 MB of static arrays go to PSRAM
+(`duke3d/components/duke3d/linker.lf`, `duke3d/sdkconfig.defaults`), but not the renderer's: its per-pixel and
+per-column variables are in internal RAM and its code (column and span drawers, wall, floor and sky loops, the
+sprites' and the sector walk's) in IRAM, as are the sound mixer, the reverb and the music synthesizer (code and
+variables, used per sample on the other core), and a frame goes out over SPI while the next one is drawn, once per frame. A button combo's other key, still
+held when the combo switched between the game and its menu, is ignored there until released (C+B's C was Enter in
+the menu it had just opened). Screens that wait for a key without drawing tell retro-go once a second that the app
+is alive (else pressing MENU there showed "App unresponsive", and holding it ended the app).

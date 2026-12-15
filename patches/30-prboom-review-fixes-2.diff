@@ -1,0 +1,263 @@
+Retro-ByteBoi: from a second review of Doom's device code:
+- Sound channels: the sound task's write of a channel's position and its "done" (the sound's end) could land after
+  the main task had put a new sound on it, dropping that sound. Now each field has one writer: the main task starts
+  and stops a channel under a mutex (a generation count), the sound task copies the changed channels at each buffer
+  and mixes from its copy, marking the generation it finished. Also the DMX header's 32-bit sample count (16 bits
+  cut sounds over 65535 samples short), at most what the lump holds, and a lump too small for a header is no sound.
+  At a sound volume of 0 playing sounds are dropped (they stayed busy for good: nothing mixed them to their end).
+- Auto-sleep counts key changes, not keys held: one held down (in a bag) kept the ByteBoi on until the battery's own
+  cut-off where Doom's battery handling is off (v1.1, no eFuse calibration).
+- The save folder is made at start: PrBoom saves in roms/doom when -save's folder is missing, and resume.txt
+  (always in the save folder) then failed; the launcher makes it only when its DOOM tab starts.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -70,20 +70,31 @@
+ typedef struct {
+     uint16_t unused1;
+     uint16_t samplerate;
+-    uint16_t length;
+-    uint16_t unused2;
++    uint32_t length; // Retro-ByteBoi: DMX's 32-bit sample count (16 bits cut long sounds short; patch 30)
+     byte samples[];
+ } PACKEDATTR doom_sfx_t; // Retro-ByteBoi: read in place, at any byte in a .zip WAD's memory (patch 28)
+ 
++// Retro-ByteBoi (patch 30): the main task starts and stops a channel under channels_lock, gen counting the changes;
++// the sound task copies a channel it sees changed at the start of a buffer and mixes from its copy, with its own
++// position, then marks done the gen it played to the end (or saw stopped). Each field has one writer, so neither
++// task undoes the other's change (a new sound's start, or its end). A channel is busy while done != gen.
+ typedef struct {
+     const doom_sfx_t *sfx;
+-    size_t pos;
++    size_t length; // samples: the header's, at most what the lump holds
+     float factor;
+     int starttic;
+     int id; // Retro-ByteBoi: its sound, whose lump it holds
++    unsigned gen, done;
+ } channel_t;
++typedef struct {
++    const doom_sfx_t *sfx;
++    size_t length, pos;
++    float factor;
++    unsigned gen;
++} voice_t; // the sound task's copy of a channel
+ 
+ static channel_t channels[NUM_MIX_CHANNELS];
++static rg_mutex_t *channels_lock; // created by I_InitSound
+ // Retro-ByteBoi: a sound is read when first played and its lump stays locked while in use, then is unlocked (purgeable
+ // cache) once unused for SFX_RELEASE_MS: retro-go locked every one at start-up, PSRAM the zone could never purge
+ // (Freedoom 1's sounds 1.4 MB, Freedoom 2's 2.4 MB, of ~4.2): textures then failed to find room. The wait outlasts
+@@ -387,12 +398,25 @@
+ {
+ }
+ 
++static void lock_channels(bool lock)
++{
++    if (channels_lock) // none before I_InitSound (a power-off at boot)
++        lock ? rg_mutex_take(channels_lock, -1) : rg_mutex_give(channels_lock);
++}
++
++static bool channel_busy(const channel_t *chan)
++{
++    return chan->done != chan->gen;
++}
++
+ // Main task only (the zone isn't thread-safe)
+ static void release_sounds(int now)
+ {
++    lock_channels(true);
+     for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+-        if (channels[i].sfx)
++        if (channel_busy(&channels[i]))
+             sfx_used[channels[i].id] = now;
++    lock_channels(false);
+     for (int id = 1; id < NUMSFX; id++)
+         if (sfx[id] && now - sfx_used[id] >= SFX_RELEASE_MS)
+         {
+@@ -401,11 +425,14 @@
+         }
+ }
+ 
++// channels_lock held
+ static void stop_channel(channel_t *chan)
+ {
+-    if (chan->sfx)
+-        sfx_used[chan->id] = I_GetTimeMS();
++    if (!channel_busy(chan))
++        return;
++    sfx_used[chan->id] = I_GetTimeMS();
+     chan->sfx = NULL;
++    chan->gen++;
+ }
+ 
+ int I_StartSound(int sfxid, int channel, int vol, int sep, int pitch, int priority)
+@@ -413,14 +440,19 @@
+     int oldest = gametic;
+     int slot = 0;
+ 
+-    // Unknown sound
+-    if (sfxid < 1 || sfxid >= NUMSFX || S_sfx[sfxid].lumpnum == -1)
++    // Unknown sound (or no room for its header)
++    if (sfxid < 1 || sfxid >= NUMSFX || S_sfx[sfxid].lumpnum == -1 ||
++        W_LumpLength(S_sfx[sfxid].lumpnum) < (int)sizeof(doom_sfx_t))
+         return -1;
+ 
+     release_sounds(I_GetTimeMS());
+     if (!sfx[sfxid])
+         sfx[sfxid] = W_CacheLumpNum(S_sfx[sfxid].lumpnum);
+     sfx_used[sfxid] = I_GetTimeMS();
++    size_t room = W_LumpLength(S_sfx[sfxid].lumpnum) - sizeof(doom_sfx_t); // a header claiming more: what's there
++    size_t length = RG_MIN(sfx[sfxid]->length, room);
++
++    lock_channels(true);
+ 
+     // These sound are played only once at a time. Stop any running ones.
+     if (sfxid == sfx_sawup || sfxid == sfx_sawidl || sfxid == sfx_sawful
+@@ -428,7 +460,7 @@
+     {
+         for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+         {
+-            if (channels[i].sfx && channels[i].id == sfxid)
++            if (channel_busy(&channels[i]) && channels[i].id == sfxid)
+                 stop_channel(&channels[i]);
+         }
+     }
+@@ -436,7 +468,7 @@
+     // Find available channel or steal the oldest
+     for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+     {
+-        if (channels[i].sfx == NULL)
++        if (!channel_busy(&channels[i]))
+         {
+             slot = i;
+             break;
+@@ -451,10 +483,12 @@
+     channel_t *chan = &channels[slot];
+     stop_channel(chan); // a stolen channel
+     chan->id = sfxid;
++    chan->sfx = sfx[sfxid];
++    chan->length = length;
+     chan->factor = (float)sfx[sfxid]->samplerate / snd_samplerate;
+-    chan->pos = 0;
+     chan->starttic = gametic; // Retro-ByteBoi: for stealing the oldest channel
+-    chan->sfx = sfx[sfxid]; // last: the sound task mixes a channel once it has a sound
++    chan->gen++; // the sound task starts it at its next buffer
++    lock_channels(false);
+ 
+     return slot;
+ }
+@@ -462,7 +496,11 @@
+ void I_StopSound(int handle)
+ {
+     if (handle < NUM_MIX_CHANNELS)
++    {
++        lock_channels(true);
+         stop_channel(&channels[handle]);
++        lock_channels(false);
++    }
+ }
+ 
+ bool I_SoundIsPlaying(int handle)
+@@ -474,17 +512,34 @@
+ bool I_AnySoundStillPlaying(void)
+ {
+     for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+-        if (channels[i].sfx)
++        if (channel_busy(&channels[i]))
+             return true;
+     return false;
+ }
+ 
+ static void soundTask(void *arg)
+ {
++    static voice_t voices[NUM_MIX_CHANNELS];
+     while (1)
+     {
+         bool haveMusic = snd_MusicVolume > 0 && musicPlaying;
+-        bool haveSFX = snd_SfxVolume > 0 && I_AnySoundStillPlaying();
++        bool haveSFX = false;
++
++        // Retro-ByteBoi (patch 30): the channels started or stopped since the last buffer, and the ones done
++        rg_mutex_take(channels_lock, -1);
++        for (int i = 0; i < NUM_MIX_CHANNELS; i++)
++        {
++            channel_t *chan = &channels[i];
++            voice_t *voice = &voices[i];
++            if (voice->gen != chan->gen)
++                *voice = (voice_t){chan->sfx, chan->length, 0, chan->factor, chan->gen};
++            if (snd_SfxVolume == 0) // silent: dropped, not left playing for good
++                voice->sfx = NULL;
++            if (!voice->sfx)
++                chan->done = voice->gen; // the main task may unlock its sound now
++            haveSFX |= voice->sfx != NULL;
++        }
++        rg_mutex_give(channels_lock);
+ 
+         if (haveMusic)
+         {
+@@ -503,18 +558,17 @@
+ 
+                 for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+                 {
+-                    channel_t *chan = &channels[i];
+-                    const doom_sfx_t *s = chan->sfx; // read once: the main task may stop the channel meanwhile
+-                    if (!s)
++                    voice_t *voice = &voices[i];
++                    if (!voice->sfx)
+                         continue;
+ 
+-                    size_t pos = (size_t)(chan->pos++ * chan->factor);
++                    size_t pos = (size_t)(voice->pos++ * voice->factor);
+ 
+-                    if (pos >= s->length)
++                    if (pos >= voice->length)
+                     {
+-                        chan->sfx = NULL;
++                        voice->sfx = NULL; // done: marked so at the next buffer
+                     }
+-                    else if ((sample = s->samples[pos]))
++                    else if ((sample = voice->sfx->samples[pos]))
+                     {
+                         totalSample += sample - 127;
+                         totalSources++;
+@@ -557,6 +611,7 @@
+     music_player->init(snd_samplerate);
+     music_player->setvolume(snd_MusicVolume);
+ 
++    channels_lock = rg_mutex_create();
+     rg_task_create("doom_sound", &soundTask, NULL, 2048, RG_TASK_PRIORITY_2, 1);
+ }
+ 
+@@ -624,7 +679,9 @@
+     uint32_t changed = prev_joystick ^ joystick;
+     event_t event = {0};
+ 
+-    power_tick(joystick || changed, joystick & (RG_KEY_MENU|RG_KEY_OPTION)); // first: an undimmed screen before any menu opens below. A held key is input too
++    // First: an undimmed screen before any menu opens below. A change only: a key held down (in a bag) isn't play,
++    // and kept it awake until the battery's own cut-off where the battery handling is off (v1.1; patch 30)
++    power_tick(changed, joystick & (RG_KEY_MENU|RG_KEY_OPTION));
+ 
+     // Long press on menu will open retro-go's menu if needed, instead of DOOM's.
+     // This is still needed to quit (DOOM 2) and for the debug menu. We'll unify that mess soon...
+@@ -712,8 +769,10 @@
+         // now comes here at every auto-sleep. 50 ms: longer than a mix of one buffer (a tic).
+         rg_audio_set_mute(true);
+         musicPlaying = false;
++        lock_channels(true);
+         for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+-            channels[i].sfx = NULL;
++            stop_channel(&channels[i]);
++        lock_channels(false);
+         rg_usleep(50000);
+         // DOOM fully fills the internal heap and this causes some shutdown
+         // steps to fail so we try to free everything!
+@@ -867,6 +926,9 @@
+     heap_caps_malloc_extmem_enable(0);
+ #endif
+ 
++    // Retro-ByteBoi (patch 30): PrBoom saves in roms/doom when -save's folder is missing, and resume.txt goes there;
++    // the launcher makes it only when its DOOM tab starts
++    rg_storage_mkdir(RG_BASE_PATH_SAVES "/doom");
+     Z_Init();
+     D_DoomMain();
+ }

@@ -1,0 +1,17 @@
+# 4 MB flash: retro-go's launcher and apps, as its byteboi-rev1 target (launcher, retro-core, prboom-go, gwenesis),
+# plus our duke3d. The launcher is ota_0: what the bootloader starts with otadata blank, after flashing the whole
+# image (the image is blank, 0xFF, over otadata: every full flash starts the launcher); retro-go then boots the
+# last app it started (the launcher's "Startup: Last game", its default). Keep the apps' subtypes: an update
+# written app by app (not the whole image) leaves otadata pointing at one. tools/build.sh builds the app rows and places each
+# at its offset. WADs, ROMs, GRPs and saves live on the SD card. Sizes: the apps' builds rounded up to 64 KB (app
+# partitions are aligned), the flash is full: launcher 450 KB, retro-core 701 KB (without SNES, Lynx, Game & Watch,
+# patch 24), prboom-go 843 KB, gwenesis 999 KB, duke3d 997 KB, which got the one 64 KB left over.
+# Name,    Type, SubType, Offset,   Size
+nvs,        data, nvs,     0x9000,   0x4000,
+otadata,    data, ota,     0xd000,   0x2000,
+phy_init,   data, phy,     0xf000,   0x1000,
+launcher,   app,  ota_0,   0x10000,  0x70000,
+retro-core, app,  ota_1,   0x80000,  0xb0000,
+prboom-go,  app,  ota_2,   0x130000, 0xd0000,
+gwenesis,   app,  ota_3,   0x200000, 0x100000,
+duke3d,     app,  ota_4,   0x300000, 0x100000,

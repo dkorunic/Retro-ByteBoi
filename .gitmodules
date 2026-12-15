@@ -1,0 +1,6 @@
+[submodule "retro-go"]
+	path = retro-go
+	url = https://github.com/ducalex/retro-go.git
+[submodule "chocolate_duke3D"]
+	path = chocolate_duke3D
+	url = https://github.com/fabiensanglard/chocolate_duke3D.git

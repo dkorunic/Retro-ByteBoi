@@ -1,0 +1,68 @@
+--- a/Game/src/config.c
++++ b/Game/src/config.c
+@@ -43,6 +43,7 @@
+ // as well as setting up function mappings
+ 
+ #include "_functio.h"
++#include "port.h" // Retro-ByteBoi: port_save_recover (port/saves.c)
+ 
+ //
+ // Sound variables
+@@ -564,6 +565,7 @@
+ 			sprintf(fullpathsavefilename, "%s", fn);
+ 		}
+ 
++        port_save_recover(fullpathsavefilename); // Retro-ByteBoi: after a power cut while saving
+         if ((fil = fopen(fullpathsavefilename,"rb")) == NULL ) continue;
+         dfread(&dummy,4,1,fil);
+ 
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -33,6 +33,7 @@
+ #include "SDL.h"
+ #include "premap.h"
+ #include "display.h"
++#include "port.h" // Retro-ByteBoi: port_save_* (port/saves.c)
+ 
+ extern SDL_Surface *surface;
+ extern short inputloc;
+@@ -188,6 +189,7 @@
+ 
+          fn[4] = spot+'0';
+ 
++     port_save_recover(fn); // Retro-ByteBoi: after a power cut while saving
+      if ((fil = TCkopen4load(fn,0)) == -1) return(-1);
+ 
+      tiles[MAXTILES-3].lock = 255;
+@@ -256,6 +258,7 @@
+         fn[4] = spot < 10 ? spot + '0' : 'R'; // Retro-ByteBoi: slot 10, gameR.sav
+      }
+ 
++     port_save_recover(fnptr); // Retro-ByteBoi: after a power cut while saving
+      if ((fil = TCkopen4load(fnptr,0)) == -1) return(-1);
+ 
+ 	 if(ud.recstat != 2)
+@@ -603,7 +606,8 @@
+ 		sprintf(fullpathsavefilename, "%s", fnptr);
+ 	}
+ 
+-     if ((fil = fopen(fullpathsavefilename,"wb")) == 0) return(-1);
++     // Retro-ByteBoi: written to <name>.tmp, put in place whole (port/saves.c): a power cut keeps the old save
++     if ((fil = port_save_create(fullpathsavefilename)) == 0) return(-1);
+ 
+      ready2send = 0;
+ 
+@@ -762,11 +766,11 @@
+      dfwrite(&global_random,sizeof(global_random),1,fil);
+      dfwrite(&parallaxyscale,sizeof(parallaxyscale),1,fil);
+ 
+-         fclose(fil);
++     bool saved = port_save_commit(fil, fullpathsavefilename); // Retro-ByteBoi
+ 
+      if(ud.multimode < 2)
+      {
+-         strcpy(fta_quotes[122],"GAME SAVED");
++         strcpy(fta_quotes[122],saved ? "GAME SAVED" : "SAVE FAILED");
+          FTA(122,&ps[myconnectindex],1);
+      }
+ 

@@ -1,0 +1,62 @@
+Retro-ByteBoi: retro-core without SNES (snes9x), Atari Lynx (handy), Game & Watch (gw-emulator) and ColecoVision:
+the 4 MB flash had no room for Duke Nukem 3D next to the launcher, retro-core, Doom and Mega Drive. The three
+emulators were 310 KB of retro-core; ColecoVision is smsplus's, which stays for Master System and Game Gear, and only
+loses its launcher tab. retro-core's main/ compiled every file of its directory: its sources are listed now.
+
+--- a/launcher/main/applications.c
++++ b/launcher/main/applications.c
+@@ -690,18 +690,14 @@
+ void applications_init(void)
+ {
+     application("Nintendo Entertainment System", "nes", "nes fc fds nsf zip", "retro-core", 16);
+-    application("Super Nintendo", "snes", "smc sfc zip", "retro-core", 0);
+     application("Nintendo Gameboy", "gb", "gb gbc zip", "retro-core", 0);
+     application("Nintendo Gameboy Color", "gbc", "gbc gb zip", "retro-core", 0);
+     application("Nintendo Gameboy Advance", "gba", "gba zip", "gbsp", 0);
+-    application("Nintendo Game & Watch", "gw", "gw", "retro-core", 0);
+     // application("Sega SG-1000", "sg1", "sms sg sg1", "retro-core", 0);
+     application("Sega Master System", "sms", "sms sg zip", "retro-core", 0);
+     application("Sega Game Gear", "gg", "gg zip", "retro-core", 0);
+     application("Sega Mega Drive", "md", "md gen bin zip", "gwenesis", 0);
+-    application("Coleco ColecoVision", "col", "col rom zip", "retro-core", 0);
+     application("NEC PC Engine", "pce", "pce zip", "retro-core", 0);
+-    application("Atari Lynx", "lnx", "lnx zip", "retro-core", 64);
+     // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);
+     // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
+     application("DOOM", "doom", "wad zip", "prboom-go", 0);
+--- a/retro-core/CMakeLists.txt
++++ b/retro-core/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.5)
+-set(COMPONENTS "main retro-go nofrendo gnuboy pce-go gw-emulator handy smsplus snes9x")
++set(COMPONENTS "main retro-go nofrendo gnuboy pce-go smsplus")
+ set(RG_ENABLE_NETWORKING 0)
+ include(../base.cmake)
+ project(retro-core)
+--- a/retro-core/main/CMakeLists.txt
++++ b/retro-core/main/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(COMPONENT_SRCDIRS ".")
++set(COMPONENT_SRCS main.c main_gbc.c main_launcher.c main_nes.c main_pce.c main_sms.c)
+ set(COMPONENT_ADD_INCLUDEDIRS ".")
+ register_component()
+ rg_setup_compile_options(-O2 -Wno-error=format)
+--- a/retro-core/main/main.c
++++ b/retro-core/main/main.c
+@@ -17,16 +17,6 @@
+         sms_main();
+     else if (strcmp(app->configNs, "gg") == 0)
+         sms_main();
+-    else if (strcmp(app->configNs, "col") == 0)
+-        sms_main();
+-    else if (strcmp(app->configNs, "gw") == 0)
+-        gw_main();
+-    else if (strcmp(app->configNs, "snes") == 0)
+-        snes_main();
+-#ifndef __TINYC__
+-    else if (strcmp(app->configNs, "lnx") == 0)
+-        lynx_main();
+-#endif
+     else
+         launcher_main();
+ 

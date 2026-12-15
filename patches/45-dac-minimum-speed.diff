@@ -1,0 +1,20 @@
+Retro-ByteBoi: retro-go's Speed option scales the audio output rate; at 0.5x every app's rate (NES, GB, SMS 32000
+-> 16000 Hz, PCE 11025, Genesis 13316, Doom 11025) fell under the internal DAC's minimum, 19532 Hz: IDF's DAC-mode
+clock (160 MHz / (32 x rate)) needs a divider under 256. IDF logs "sample rate is too small", writes the bad divider
+anyway and returns ESP_OK: wrong or garbled sound. A speed whose rate would be under it is refused (Speed steps by
+0.5: only 0.5x). Doom and Duke went back to 1x on RG_EVENT_SPEEDUP after the bad rate had been set once.
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -1317,6 +1317,12 @@
+ void rg_system_set_app_speed(float speed)
+ {
+     float newSpeed = RG_MIN(2.5f, RG_MAX(0.5f, speed));
++#ifdef RG_TARGET_BYTEBOI_2
++    // Retro-ByteBoi (patch 45): the internal DAC's I2S can't run under 19532 Hz (IDF: 160 MHz / (32 x rate) under
++    // 256); IDF logs that, then writes the bad divider anyway: 0.5x took every app's rate under it. Refused
++    if (app.sampleRate > 0 && app.sampleRate * newSpeed < 19532)
++        return;
++#endif
+     if (newSpeed == app.speed)
+         return;
+     // FIXME: We need to store the actual default frameskip so we can return to it...

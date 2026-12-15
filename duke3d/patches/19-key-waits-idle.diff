@@ -1,0 +1,156 @@
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -2367,7 +2367,7 @@
+ 	    nextpage(); 
+ 		for(i=63;i>0;i-=7) palto(0,0,0,i);
+ 
+-	    while( !KB_KeyWaiting() ); // getpackets(); // Net already off. Trying to get packets here makes sporadic crash..
++	    while( !KB_KeyWaiting() ) _idle(); // Retro-ByteBoi: not a busy loop // getpackets(); // Net already off. Trying to get packets here makes sporadic crash..
+ 	
+ 	    for(i=0;i<64;i+=7) 
+ 			palto(0,0,0,i);
+@@ -2380,7 +2380,7 @@
+ 		for(i=63;i>0;i-=7) 
+ 			palto(0,0,0,i);
+ 
+-	    while( !KB_KeyWaiting() ); // getpackets();
++	    while( !KB_KeyWaiting() ) _idle(); // Retro-ByteBoi: not a busy loop // getpackets();
+ 	}
+ 	else if(PLUTOPAK)
+ 	{
+@@ -2402,7 +2402,7 @@
+ 
+ 	    totalclock = 0;
+ 
+-	    while( !KB_KeyWaiting() ); 
++	    while( !KB_KeyWaiting() ) _idle(); // Retro-ByteBoi: not a busy loop 
+ 	
+ 	}
+ }
+@@ -8288,7 +8288,7 @@
+         puts("for maximum performance.  Press any key to continue.");
+         puts("=========================================================================\n");
+ 
+-        while( !KB_KeyWaiting() ) getpackets();
++        while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+     }
+ 
+ 	if(g_bStun)
+@@ -9711,28 +9711,28 @@
+     KB_FlushKeyboardQueue();
+     rotatesprite(0,0,65536L,0,ORDERING,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+     nextpage(); for(i=63;i>0;i-=7) palto(0,0,0,i);
+-    totalclock = 0;while( !KB_KeyWaiting() ) getpackets();
++    totalclock = 0;while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+     for(i=0;i<63;i+=7) palto(0,0,0,i);
+     totalclock = 0;
+     KB_FlushKeyboardQueue();
+     rotatesprite(0,0,65536L,0,ORDERING+1,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+     nextpage(); for(i=63;i>0;i-=7) palto(0,0,0,i);
+-    totalclock = 0;while( !KB_KeyWaiting() ) getpackets();
++    totalclock = 0;while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+     for(i=0;i<63;i+=7) palto(0,0,0,i);
+     totalclock = 0;
+     KB_FlushKeyboardQueue();
+     rotatesprite(0,0,65536L,0,ORDERING+2,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+     nextpage(); for(i=63;i>0;i-=7) palto(0,0,0,i);
+-    totalclock = 0;while( !KB_KeyWaiting() ) getpackets();
++    totalclock = 0;while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+     for(i=0;i<63;i+=7) palto(0,0,0,i);
+     totalclock = 0;
+     KB_FlushKeyboardQueue();
+     rotatesprite(0,0,65536L,0,ORDERING+3,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+     nextpage(); for(i=63;i>0;i-=7) palto(0,0,0,i);
+-    totalclock = 0;while( !KB_KeyWaiting() ) getpackets();
++    totalclock = 0;while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ }
+ 
+ void dobonus(uint8_t  bonusonly)
+@@ -9835,7 +9835,7 @@
+ 
+             rotatesprite(0,0,65536L,0,3292,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+             nextpage(); for(t=63;t>0;t--) palto(0,0,0,t);
+-            while( !KB_KeyWaiting() ) getpackets();
++            while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+             for(t=0;t<64;t++) palto(0,0,0,t);
+             MUSIC_StopSong();
+             FX_StopAllSounds();
+@@ -9862,7 +9862,7 @@
+             ps[myconnectindex].palette = palette;
+             rotatesprite(0,0,65536L,0,3293,0,0,2+8+16+64, 0,0,xdim-1,ydim-1);
+             nextpage(); for(t=63;t>0;t--) palto(0,0,0,t);
+-            while( !KB_KeyWaiting() ) getpackets();
++            while( !KB_KeyWaiting() ) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+             for(t=0;t<64;t++) palto(0,0,0,t);
+ 
+             break;
+@@ -9906,7 +9906,7 @@
+ 
+             for(t=63;t>0;t-=3) palto(0,0,0,t);
+             KB_FlushKeyboardQueue();
+-            while(!KB_KeyWaiting()) getpackets();
++            while(!KB_KeyWaiting()) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+             for(t=0;t<64;t+=3) palto(0,0,0,t);
+ 
+             clearview(0L);
+@@ -9915,7 +9915,7 @@
+             playanm("DUKETEAM.ANM",4);
+ 
+             KB_FlushKeyboardQueue();
+-            while(!KB_KeyWaiting()) getpackets();
++            while(!KB_KeyWaiting()) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+             clearview(0L);
+             nextpage();
+@@ -9938,7 +9938,7 @@
+                 playanm("cineov3.anm",2);
+                 KB_FlushKeyboardQueue();
+                 ototalclock = totalclock+200;
+-                while(totalclock < ototalclock) getpackets();
++                while(totalclock < ototalclock) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+                 clearview(0L);
+                 nextpage();
+ 
+@@ -9951,24 +9951,24 @@
+             if( ud.lockout == 0 && !KB_KeyWaiting() )
+             {
+                 sound(ENDSEQVOL3SND5);
+-                while(Sound[ENDSEQVOL3SND5].lock>=200) getpackets();
++                while(Sound[ENDSEQVOL3SND5].lock>=200) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+                 if(KB_KeyWaiting()) goto ENDANM;
+                 sound(ENDSEQVOL3SND6);
+-                while(Sound[ENDSEQVOL3SND6].lock>=200) getpackets();
++                while(Sound[ENDSEQVOL3SND6].lock>=200) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+                 if(KB_KeyWaiting()) goto ENDANM;
+                 sound(ENDSEQVOL3SND7);
+-                while(Sound[ENDSEQVOL3SND7].lock>=200) getpackets();
++                while(Sound[ENDSEQVOL3SND7].lock>=200) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+                 if(KB_KeyWaiting()) goto ENDANM;
+                 sound(ENDSEQVOL3SND8);
+-                while(Sound[ENDSEQVOL3SND8].lock>=200) getpackets();
++                while(Sound[ENDSEQVOL3SND8].lock>=200) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+                 if(KB_KeyWaiting()) goto ENDANM;
+                 sound(ENDSEQVOL3SND9);
+-                while(Sound[ENDSEQVOL3SND9].lock>=200) getpackets();
++                while(Sound[ENDSEQVOL3SND9].lock>=200) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+             }
+ 
+             KB_FlushKeyboardQueue();
+             totalclock = 0;
+-            while(!KB_KeyWaiting() && totalclock < 120) getpackets();
++            while(!KB_KeyWaiting() && totalclock < 120) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+             ENDANM:
+ 
+@@ -10071,7 +10071,7 @@
+             palto(0,0,0,63-t);
+ 
+         KB_FlushKeyboardQueue();
+-        while(KB_KeyWaiting()==0) getpackets();
++        while(KB_KeyWaiting()==0) { getpackets(); _idle(); } // Retro-ByteBoi: not a busy loop
+ 
+         if( KB_KeyPressed( sc_F12 ) )
+         {

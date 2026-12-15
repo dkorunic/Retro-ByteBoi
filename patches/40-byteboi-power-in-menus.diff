@@ -1,0 +1,58 @@
+Retro-ByteBoi: Doom's and Duke's power tick from every rg_system_tick, retro-go's menus' too.
+
+Their auto-sleep and empty-battery power-off ran only in their game loops (I_StartTic, port_buttons), which stop while
+retro-go's menus, dialogs and Doom's WAD picker block; patch 38's tick, which those dialogs run, leaves these two apps
+alone. A ByteBoi left in Doom's or Duke's retro-go menu never slept and ran its cell down to the cut-off. The apps set
+byteboi_app_power_tick (target config.h); rg_system_tick calls it, until the shutdown starts. Doom's power-off from
+there saves the game as from I_StartTic (the menu opened there); Duke's waits for its main loop as before, and goes
+without the save after 15 s.
+
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -493,6 +493,10 @@
+         byteboi_power_off("Battery empty: switching off");
+ }
+ 
++// Retro-ByteBoi (patch 40): Doom's and Duke's own power tick, from every rg_system_tick: their game loops' calls stop
++// while retro-go's menus block (a ByteBoi left in one never slept, nor switched off at an empty battery)
++void (*byteboi_app_power_tick)(void);
++
+ // The options menu's "Auto sleep" (rg_gui.c), cycling through byteboi_sleep_choices
+ rg_gui_event_t byteboi_auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
+ {
+@@ -1020,6 +1024,8 @@
+ {
+ #ifdef RG_TARGET_BYTEBOI_2
+     byteboi_power_tick();
++    if (byteboi_app_power_tick && !exitCalled) // patch 40
++        byteboi_app_power_tick();
+ #endif
+     statistics.lastTick = rg_system_timer();
+     statistics.busyTime += busyTime;
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -303,6 +303,16 @@
+         power_off("Battery empty: switching off");
+ }
+ 
++// Retro-ByteBoi (patch 40): power_tick from every rg_system_tick too, retro-go's menus' and the WAD picker's: I_StartTic
++// doesn't run while they block, and a ByteBoi left in one never slept nor switched off at an empty battery
++static void any_power_tick(void)
++{
++    static uint32_t keys;
++    uint32_t pressed = rg_input_read_gamepad();
++    power_tick(pressed != keys, false);
++    keys = pressed;
++}
++
+ static bool read_line(FILE *f, char *line, int size)
+ {
+     if (!fgets(line, size, f))
+@@ -919,6 +929,7 @@
+         rg_usleep(10000);
+     if (battery_below(EMPTY_AT_BOOT)) // as ByteBoi-Library at boot: don't run an empty battery down further
+         power_off("Battery empty: switching off");
++    byteboi_app_power_tick = &any_power_tick; // patch 40
+     rg_system_set_tick_rate(TICRATE);
+ 
+     SCREENWIDTH = RG_MIN(rg_display_get_width(), MAX_SCREENWIDTH);

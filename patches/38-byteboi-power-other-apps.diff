@@ -1,0 +1,213 @@
+Retro-ByteBoi: auto-sleep and the empty battery's power-off in the launcher, retro-core and gwenesis; v1.0 refused
+before any peripheral starts; the v1.0 probe frees a stuck I2C bus.
+
+Only Doom and Duke powered off: the other apps never auto-slept nor switched off on an empty battery (ByteBoi-
+Library's services do in every app), and a ByteBoi left in the launcher or an emulator ran down to the cell's cut-off.
+rg_system_tick, which every app calls on its own task (retro-go's menus too), now runs Doom's scheme for the apps
+without their own (target config.h's BYTEBOI_APP_OWN_POWER): the "Auto sleep" minutes without a key change (Off/1/5/
+15/30, default 5, NS_GLOBAL "AutoSleep", in the options menu; dimmed 10 s before), 10 s at 1% or less, 0% at start-
+up, never while charging. The power-off is ByteBoi-Library's shutdown(), as Doom's, through retro-go's sleep: an
+emulator's RG_EVENT_SHUTDOWN writes its save data; its state isn't saved (no resume).
+
+v1.0 was refused at rg_system_init's end, after SD, display and audio had driven its pins as 2.x's for ~10 s (its
+display can't show the message anyway): now right after platform_init, straight to deep sleep.
+
+The v1.0 probe read SDA held low (an expander a reset left mid-read) as no device: up to 9 clocks first, as the I2C
+driver's bus recovery.
+
+--- a/components/retro-go/rg_gui.c
++++ b/components/retro-go/rg_gui.c
+@@ -2012,6 +2012,10 @@
+     return RG_DIALOG_VOID;
+ }
+ 
++#ifdef RG_TARGET_BYTEBOI_2
++rg_gui_event_t byteboi_auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event); // rg_system.c (patch 38)
++#endif
++
+ void rg_gui_options_menu(void)
+ {
+     rg_gui_option_t options[20] = {
+@@ -2034,6 +2038,9 @@
+         #ifdef RG_ENABLE_NETWORKING
+         {0, _("Wi-Fi options"), NULL, RG_DIALOG_FLAG_NORMAL, &wifi_cb},
+         #endif
++        #ifdef RG_TARGET_BYTEBOI_2 // Retro-ByteBoi: the launcher's and the emulators' (patch 38)
++        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &byteboi_auto_sleep_cb},
++        #endif
+         {0, _("Launcher options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
+         RG_DIALOG_END,
+     };
+@@ -2047,6 +2054,9 @@
+         #if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 // && !RG_BUILD_RELEASE
+         {0, _("Overclock"),     "-", RG_DIALOG_FLAG_NORMAL, &overclock_cb},
+         #endif
++        #ifdef RG_TARGET_BYTEBOI_2 // Retro-ByteBoi: Doom's and Duke's are their own (in "Emulator options")
++        {0, _("Auto sleep"),    "-", BYTEBOI_APP_OWN_POWER ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL, &byteboi_auto_sleep_cb},
++        #endif
+         {0, _("Emulator options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
+         RG_DIALOG_END,
+     };
+--- a/components/retro-go/rg_system.c
++++ b/components/retro-go/rg_system.c
+@@ -370,6 +370,13 @@
+         gpio_set_pull_mode(pins[i], GPIO_PULLUP_ONLY);
+         byteboi_i2c_line(pins[i], 1);
+     }
++    // A device a reset left mid-transfer holds SDA low: up to 9 clocks let it finish (as the I2C driver's bus
++    // recovery; patch 38). v1.1's LEDs on these pins flicker for ~0.1 ms at most.
++    for (int i = 0; i < 9 && gpio_get_level(scl) && !gpio_get_level(sda); i++)
++    {
++        byteboi_i2c_line(scl, 0);
++        byteboi_i2c_line(scl, 1);
++    }
+     bool ack = false;
+     if (gpio_get_level(sda) && gpio_get_level(scl)) // a line held low (v1.1's LED) is no free bus
+     {
+@@ -414,6 +421,96 @@
+     RG_LOGI("ByteBoi v1.x (eFuse revision %d), I/O expander %s: v1.%d\n", efuse, expander ? "found" : "absent", !expander);
+     return revision = expander ? BYTEBOI_V1_0 : BYTEBOI_V1_1;
+ }
++
++// Retro-ByteBoi (patch 38): auto-sleep and the empty battery's power-off for the apps without their own
++// (BYTEBOI_APP_OWN_POWER: Doom's and Duke's also save the game to resume), as theirs: after the "Auto sleep" minutes
++// without a key change (the screen dimmed for the last 10 s), or after 10 s at 1% or less, not charging; at start-up
++// at 0%. Run by rg_system_tick, on the app's own task, in retro-go's menus too. The power-off is retro-go's sleep, so
++// an emulator writes its own save data (RG_EVENT_SHUTDOWN); its state isn't saved.
++#include <driver/ledc.h>
++static const int byteboi_sleep_choices[] = {0, 1, 5, 15, 30}; // minutes, as Doom's and Duke's; 0 = off
++static int byteboi_sleep_minutes = -1; // the "AutoSleep" setting (NS_GLOBAL), read by rg_system_init; -1: not yet
++static int64_t byteboi_fade_end; // as Doom's: the ESP32 can't stop a fade, and the next one's start waits for it
++
++static bool byteboi_battery_below(float level)
++{
++    rg_battery_t battery = rg_input_read_battery(); // under 3 V: no reading (a LiPo cuts off before)
++    return battery.present && battery.volts >= 3.f && battery.level < level && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
++}
++
++// Fades the backlight to percent of the user's brightness, without storing it as the setting
++static void byteboi_backlight_fade(int percent, int ms, ledc_fade_mode_t wait)
++{
++    byteboi_fade_end = rg_system_timer() + (ms + 20) * 1000LL;
++    int duty = 0x1FFF * rg_display_get_backlight() / 100 * percent / 100;
++    ledc_set_fade_time_and_start(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty, ms, wait);
++}
++
++// ByteBoi-Library's shutdown(), as Doom's power_off: backlight and amplifier off and held so in deep sleep, no
++// wake-up source until the power switch cycles
++static void byteboi_power_off(const char *message)
++{
++    if (message)
++    {
++        rg_gui_draw_message("%s", message);
++        rg_usleep(2000000);
++    }
++    byteboi_backlight_fade(0, 300, LEDC_FADE_WAIT_DONE);
++    gpio_hold_en(RG_GPIO_LCD_BCKL); // the inverted LEDC output is high at duty 0: off
++    gpio_set_level(RG_GPIO_SND_AMP_ENABLE, 1); // high: shut down (RG_GPIO_SND_AMP_ENABLE_INVERT)
++    gpio_hold_en(RG_GPIO_SND_AMP_ENABLE);
++    gpio_deep_sleep_hold_en();
++    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
++    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
++    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
++    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
++    rg_system_sleep();
++}
++
++static void byteboi_power_tick(void)
++{
++    static int64_t activity, battery_ok;
++    static uint32_t keys;
++    static bool dimmed;
++    if (byteboi_sleep_minutes < 0 || exitCalled) // before rg_system_init's end (recovery, crash dialogs), Doom, Duke
++        return;
++    int64_t now = rg_system_timer(), sleep_us = byteboi_sleep_minutes * 60 * 1000000LL;
++    uint32_t pressed = rg_input_read_gamepad();
++    if (pressed != keys || !activity) // a change: a held key (in a bag) isn't input
++        activity = now;
++    keys = pressed;
++    if (byteboi_sleep_minutes && now - activity >= sleep_us)
++        byteboi_power_off(NULL);
++    bool dim = byteboi_sleep_minutes && now - activity >= sleep_us - 10000000LL;
++    if (dim != dimmed && now >= byteboi_fade_end)
++    {
++        byteboi_backlight_fade(dim ? 25 : 100, dim ? 500 : 200, LEDC_FADE_NO_WAIT);
++        dimmed = dim;
++    }
++    if (!byteboi_battery_below(2.f) || !battery_ok)
++        battery_ok = now;
++    else if (now - battery_ok >= 10000000LL) // single readings are noisy
++        byteboi_power_off("Battery empty: switching off");
++}
++
++// The options menu's "Auto sleep" (rg_gui.c), cycling through byteboi_sleep_choices
++rg_gui_event_t byteboi_auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
++{
++    int n = RG_COUNT(byteboi_sleep_choices), i = 0;
++    while (i < n - 1 && byteboi_sleep_choices[i] != byteboi_sleep_minutes)
++        i++;
++    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
++    {
++        i = (i + (event == RG_DIALOG_NEXT ? 1 : n - 1)) % n;
++        byteboi_sleep_minutes = byteboi_sleep_choices[i];
++        rg_settings_set_number(NS_GLOBAL, "AutoSleep", byteboi_sleep_minutes);
++    }
++    if (byteboi_sleep_minutes > 0)
++        sprintf(option->value, "%d min", byteboi_sleep_minutes);
++    else
++        strcpy(option->value, _("Off"));
++    return RG_DIALOG_VOID;
++}
+ #endif
+ 
+ static void platform_init(void)
+@@ -504,6 +601,17 @@
+ 
+     // Do this very early, may be needed to enable serial console
+     platform_init();
++#ifdef RG_TARGET_BYTEBOI_2
++    // Retro-ByteBoi: not v1.0 (an ILI9341 on the SD card's SPI, buttons and backlight on an I/O expander), in every
++    // app (the launcher starts first), before any peripheral is driven with 2.x pins (patch 38; it was after all of
++    // them): off, deep sleep with no wake-up source, until the power switch cycles. Its display isn't the one set up
++    // here, so only the serial log can say why.
++    if (byteboi_revision() == BYTEBOI_V1_0)
++    {
++        RG_LOGE("ByteBoi v1.0: not supported. Retro-ByteBoi runs on ByteBoi 1.1, 2.0 and 2.6.\n");
++        esp_deep_sleep_start();
++    }
++#endif
+ 
+ #if defined(ESP_PLATFORM)
+     esp_reset_reason_t r_reason = esp_reset_reason();
+@@ -602,14 +710,14 @@
+     RG_LOGI("Available memory: %d/%d + %d/%d", statistics.freeMemoryInt / 1024, statistics.totalMemoryInt / 1024,
+             statistics.freeMemoryExt / 1024, statistics.totalMemoryExt / 1024);
+ #ifdef RG_TARGET_BYTEBOI_2
+-    // Retro-ByteBoi: not v1.0 (other display, buttons and backlight on an I/O expander), in every app: the launcher
+-    // starts first. Its display isn't set up, so the message likely only reaches the serial log.
+-    if (byteboi_revision() == BYTEBOI_V1_0)
++    if (!BYTEBOI_APP_OWN_POWER) // patch 38
+     {
+-        RG_LOGE("ByteBoi v1.0: not supported\n");
+-        rg_gui_draw_message("This ByteBoi (v1.0) isn't supported:\nRetro-ByteBoi runs on ByteBoi 1.1, 2.0 and 2.6.");
+-        rg_usleep(10000000);
+-        rg_system_sleep();
++        gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
++        for (int i = 0; i < 20 && !rg_input_read_battery().present; i++) // the input task reads it first
++            rg_usleep(10000);
++        if (byteboi_battery_below(1.f)) // as ByteBoi-Library at boot: don't run an empty battery down further
++            byteboi_power_off("Battery empty: switching off");
++        byteboi_sleep_minutes = rg_settings_get_number(NS_GLOBAL, "AutoSleep", 5);
+     }
+ #endif
+     RG_LOGI("Retro-Go ready.\n\n");
+@@ -910,6 +1018,9 @@
+ 
+ void rg_system_tick(int busyTime)
+ {
++#ifdef RG_TARGET_BYTEBOI_2
++    byteboi_power_tick();
++#endif
+     statistics.lastTick = rg_system_timer();
+     statistics.busyTime += busyTime;
+     statistics.ticks++;

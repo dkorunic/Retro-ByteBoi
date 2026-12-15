@@ -1,0 +1,13 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -3304,6 +3304,10 @@
+ 
+                 if( x == 1 )
+                 {
++                    // Retro-ByteBoi: no keyboard to type a name with: an empty one becomes the level's
++                    if( ud.savegame[current_menu-360][0] == 0 )
++                        snprintf(&ud.savegame[current_menu-360][0], 20, "E%dL%d %s", 1+ud.volume_number,
++                                 1+ud.level_number, level_names[ud.volume_number*11+ud.level_number]);
+                     if( ud.savegame[current_menu-360][0] == 0 )
+                     {
+                         KB_FlushKeyboardQueue();

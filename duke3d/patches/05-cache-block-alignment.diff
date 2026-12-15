@@ -1,0 +1,13 @@
+--- a/Engine/src/cache.c
++++ b/Engine/src/cache.c
+@@ -92,7 +92,9 @@
+ {
+ 	int32_t i, z, zz, bestz=0, daval, bestval, besto=0, o1, o2, sucklen, suckz;
+ 
+-	newbytes = newbytes+15;
++	// Retro-ByteBoi: rounded to 16 bytes as in Ken Silverman's cache1d.c, or every block after an odd-sized one is
++	// misaligned for the 16- and 32-bit data kept in it (the savegame LZW's tables): a fault on the ESP32
++	newbytes = (newbytes+15)&0xfffffff0;
+ 
+ 	if ((uint32_t)newbytes > (uint32_t)cachesize)
+ 	{

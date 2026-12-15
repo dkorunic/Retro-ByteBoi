@@ -1,0 +1,14 @@
+--- a/Game/src/console.c
++++ b/Game/src/console.c
+@@ -455,6 +455,11 @@
+ 
+     // Split the command into cvar and args
+     cvar = strtok(command, " \r\n");
++    // Retro-ByteBoi: only spaces, no command: strcmpi below read NULL (a menu can bind Console to a button)
++    if(!cvar)
++    {
++        return;
++    }
+ 
+     for(i = 0; i < MAX_CVAR_ARGS; i++)
+     {

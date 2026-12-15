@@ -1,0 +1,19 @@
+Retro-ByteBoi: a .zip WAD is unpacked whole into memory and W_CacheLumpNum returned its lumps where they sit, at any
+byte; PrBoom reads ints and shorts in place (NODES and SSECTORS versions, BLOCKMAP, PNAMES, TEXTURE1/2, sounds), and
+the ESP32 faults on a misaligned 16/32-bit load: most PWADs' lumps aren't padded, so their maps crashed when loaded.
+A lump in memory is returned in place only on a 4-byte boundary, else copied into the zone as a lump read from a
+file (prboom.wad's, at 2-byte offsets, too: patch 05's packed patch_t stays, harmless). Freedoom's lumps are aligned.
+
+--- a/prboom-go/components/prboom/w_wad.c
++++ b/prboom-go/components/prboom/w_wad.c
+@@ -453,7 +453,9 @@
+   if (!l->ptr)
+   {
+     // Bypass caching if we have the WAD mapped in memory
+-    if (l->wadfile && l->wadfile->data)
++    // Retro-ByteBoi: only a lump on a 4-byte boundary there: map, texture and sound readers load ints and shorts in
++    // place, a fault on the ESP32 at an odd address (a .zip WAD's lumps sit anywhere; patch 29). The rest is copied.
++    if (l->wadfile && l->wadfile->data && !(((uintptr_t)l->wadfile->data + l->position) & 3))
+       return l->wadfile->data + l->position;
+     W_ReadLump(Z_Malloc(W_LumpLength(lump), PU_STATIC, &l->ptr), lump);
+     l->locks = 0;

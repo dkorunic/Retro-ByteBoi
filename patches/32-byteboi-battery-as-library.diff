@@ -1,0 +1,157 @@
+Retro-ByteBoi: the battery read as ByteBoi-Library's BatteryService and the stock firmware read it. retro-go read
+every target's battery at 11 dB, the ADC's least accurate range, and gave the target calibrated millivolts only;
+the library reads 2.x at 2.5 dB (the pin's ~0.9-1.05 V behind the 4:1 divider, four times finer), eFuse-calibrated
+millivolts times 4, or without calibration its own fit to the counts, and 1.1 at 11 dB with another fit. A target
+may now choose the attenuation (RG_BATTERY_ADC_ATTEN) and what the counts become (RG_BATTERY_ADC_VALUE); the
+ByteBoi's (target config.h) is byteboi_battery_mv, here, the library's getVoltage. Other targets are unchanged.
+Doom's battery handling then goes as the library's on every revision, calibrated or not (it was off on a v1.1 and
+without eFuse calibration, where retro-go's 1100 mV default reference was too far off): the warning at 15% or
+less, the power-off at 1% or less (for 10 s) and at 0% when starting, as its BatteryPopupService and begin().
+
+--- a/components/retro-go/rg_input.c
++++ b/components/retro-go/rg_input.c
+@@ -18,6 +18,35 @@
+ #if RG_BATTERY_DRIVER == 1
+ #include <esp_adc_cal.h>
+ static esp_adc_cal_characteristics_t adc_chars;
++// Retro-ByteBoi: a target may choose the battery ADC's attenuation, and what its counts become for its
++// RG_BATTERY_CALC_* macros (patch 32); by default 11 dB and the calibrated millivolts at the pin, as before
++#ifndef RG_BATTERY_ADC_ATTEN
++#define RG_BATTERY_ADC_ATTEN ADC_ATTEN_DB_11
++#endif
++#ifndef RG_BATTERY_ADC_VALUE
++#define RG_BATTERY_ADC_VALUE(counts, chars) esp_adc_cal_raw_to_voltage(counts, chars)
++#endif
++#endif
++
++#if defined(RG_TARGET_BYTEBOI_2) && RG_BATTERY_DRIVER == 1
++// Retro-ByteBoi: the battery's millivolts as ByteBoi-Library's BatteryService::getVoltage reads them (the stock
++// firmware's): 2.x at 2.5 dB (target config.h), the eFuse-calibrated millivolts at the pin times its 4:1 divider,
++// or without eFuse calibration the library's fit to the counts; 1.1 at 11 dB, its fit to the counts.
++int byteboi_battery_mv(int counts, const void *chars)
++{
++    static int calibrated = -1; // the library's hasChars
++    if (calibrated < 0)
++    {
++        calibrated = esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
++                     esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK;
++        RG_LOGI("Battery: %s\n", BYTEBOI_REV_1_1 ? "v1.1's fit to the ADC counts"
++                                 : calibrated ? "eFuse-calibrated ADC" : "no eFuse ADC calibration, v2's fit to the counts");
++    }
++    float mv = BYTEBOI_REV_1_1 ? 0.587f * counts + 1694.f
++             : calibrated      ? esp_adc_cal_raw_to_voltage(counts, chars) * 4.f
++                               : 1.0683f * counts - 197.f;
++    return mv > 0.f ? (int)(mv + 0.5f) : 0; // summed into an unsigned average
++}
+ #endif
+ 
+ #ifdef RG_GAMEPAD_ADC_MAP
+@@ -78,7 +107,7 @@
+         int value = adc_get_raw(RG_BATTERY_ADC_UNIT, RG_BATTERY_ADC_CHANNEL);
+         if (value < 0)
+             return false;
+-        raw_value += esp_adc_cal_raw_to_voltage(value, &adc_chars);
++        raw_value += RG_BATTERY_ADC_VALUE(value, &adc_chars);
+     }
+     raw_value /= 4;
+ #elif RG_BATTERY_DRIVER == 2 /* I2C */
+@@ -340,13 +369,13 @@
+     if (RG_BATTERY_ADC_UNIT == ADC_UNIT_1)
+     {
+         adc1_config_width(ADC_WIDTH_MAX - 1); // there is no adc2_config_width
+-        adc1_config_channel_atten(RG_BATTERY_ADC_CHANNEL, ADC_ATTEN_DB_11);
+-        esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_MAX - 1, 1100, &adc_chars);
++        adc1_config_channel_atten(RG_BATTERY_ADC_CHANNEL, RG_BATTERY_ADC_ATTEN);
++        esp_adc_cal_characterize(ADC_UNIT_1, RG_BATTERY_ADC_ATTEN, ADC_WIDTH_MAX - 1, 1100, &adc_chars);
+     }
+     else if (RG_BATTERY_ADC_UNIT == ADC_UNIT_2)
+     {
+-        adc2_config_channel_atten(RG_BATTERY_ADC_CHANNEL, ADC_ATTEN_DB_11);
+-        esp_adc_cal_characterize(ADC_UNIT_2, ADC_ATTEN_DB_11, ADC_WIDTH_MAX - 1, 1100, &adc_chars);
++        adc2_config_channel_atten(RG_BATTERY_ADC_CHANNEL, RG_BATTERY_ADC_ATTEN);
++        esp_adc_cal_characterize(ADC_UNIT_2, RG_BATTERY_ADC_ATTEN, ADC_WIDTH_MAX - 1, 1100, &adc_chars);
+     }
+     else
+     {
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -47,7 +47,7 @@
+ #include <driver/ledc.h>
+ #include <esp_sleep.h>
+ #include <esp_ota_ops.h>
+-#include <esp_adc_cal.h>
++
+ #endif
+ #include <limits.h>
+ #include <stdio.h>
+@@ -171,32 +171,34 @@
+ static const char *SETTING_AUTO_SLEEP = "AutoSleep";
+ static const int sleep_choices[] = {0, 1, 5, 15, 30}; // minutes, the stock firmware's "Auto shutdown"; 0 = off
+ static int sleep_minutes = 5;
+-#define LOW_BATTERY 15.f           // ByteBoi-Library's lowest battery icon level
+-#define EMPTY_US (10 * 1000000LL)  // empty (0%: 3650 mV, as ByteBoi-Library) for 10 s: single readings are noisy
++// ByteBoi-Library's thresholds (BatteryPopupService, ByteBoi::begin), on its whole percents: below these levels
++#define LOW_BATTERY 16.f           // its warning: 15% or less
++#define EMPTY_LEVEL 2.f            // its "Battery empty! Shutting down": 1% or less, here for 10 s (EMPTY_US)
++#define EMPTY_AT_BOOT 1.f          // its power-off at start-up: 0%
++#define EMPTY_US (10 * 1000000LL)  // single readings are noisy
+ #define RESUME_SLOT 99             // past the menu's slots 0-7: sav<mission>-99.dsg in the save folder
+ #define STRINGIFY(x) #x
+ #define SLOT_ARG(slot) STRINGIFY(slot)
+ #define RESUME_PATH RG_BASE_PATH_SAVES "/doom/resume.txt" // the IWAD, the PWAD ("" if none), the save's path
+ 
+-static bool low_battery, battery_trusted; // trusted: the ADC has eFuse calibration (set in app_main)
++static bool low_battery;
+ static int64_t slept_us; // in I_uSleep since the last I_StartTic: waiting for the next tic, not busy
+ static char resume_iwad[PATH_MAX], resume_pwad[PATH_MAX];
+ static const char *iwad_path = "", *pwad_path = "";
+ 
+-// A usable reading, not charging. Without eFuse ADC calibration retro-go assumes a 1100 mV reference, up to ~10%
+-// off: ~400 mV at the battery, nearly its whole 450 mV range, so no warning or shutdown then (ByteBoi-Library fits
+-// its own curve instead). Readings under 3 V (a LiPo cuts off before) are no reading either: a wrong battery
+-// reading must never power the ByteBoi off at every boot.
++// A usable reading, not charging. The reading is ByteBoi-Library's, on every revision, calibrated or not (target
++// config.h, patch 32). Readings under 3 V (a LiPo cuts off before) are no reading: a wrong battery reading must never
++// power the ByteBoi off at every boot.
+ static bool battery_read(rg_battery_t *battery)
+ {
+     *battery = rg_input_read_battery();
+-    return battery_trusted && battery->present && battery->volts >= 3.f && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
++    return battery->present && battery->volts >= 3.f && !gpio_get_level(BYTEBOI_GPIO_CHARGING);
+ }
+ 
+-static bool battery_empty(void)
++static bool battery_below(float level)
+ {
+     rg_battery_t battery;
+-    return battery_read(&battery) && battery.level < 1.f;
++    return battery_read(&battery) && battery.level < level;
+ }
+ 
+ // Fades the backlight to percent of the user's brightness: on retro-go's backlight LEDC channel (inverted output),
+@@ -289,7 +291,7 @@
+ 
+     rg_battery_t battery;
+     low_battery = battery_read(&battery) && battery.level < LOW_BATTERY;
+-    if (!battery_empty() || !battery_ok)
++    if (!battery_below(EMPTY_LEVEL) || !battery_ok)
+         battery_ok = now;
+     else if (now - battery_ok >= EMPTY_US)
+         power_off("Battery empty: switching off");
+@@ -840,15 +842,9 @@
+ 
+     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
+-    // v1.1: its battery formula (target config.h) is an estimate, no ground for a warning or a shutdown
+-    battery_trusted = byteboi_revision() != BYTEBOI_V1_1 &&
+-                      (esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_VREF) == ESP_OK ||
+-                       esp_adc_cal_check_efuse(ESP_ADC_CAL_VAL_EFUSE_TP) == ESP_OK);
+-    if (!battery_trusted)
+-        RG_LOGW("No ADC calibration in eFuse: battery warning and shutdown off\n");
+     for (int i = 0; i < 20 && !rg_input_read_battery().present; i++) // retro-go's input task reads it first
+         rg_usleep(10000);
+-    if (battery_empty()) // as ByteBoi-Library at boot: don't run an empty battery down further
++    if (battery_below(EMPTY_AT_BOOT)) // as ByteBoi-Library at boot: don't run an empty battery down further
+         power_off("Battery empty: switching off");
+     rg_system_set_tick_rate(TICRATE);
+ 

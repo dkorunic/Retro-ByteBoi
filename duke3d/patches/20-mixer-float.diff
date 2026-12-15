@@ -1,0 +1,319 @@
+Retro-ByteBoi: the sound mixer in float, not double.
+
+The ESP32's FPU is single precision: double is done in software (libgcc's __muldf3, __divdf3 and conversions, called
+per operation). The floating-point mixers (MV_MixFP*: per voice and sample, int to double, a multiply and two
+divides), the reverb (~40 operations a sample) and the downmix all ran so, on core 1 with the display task, under the
+audio lock the game's sound calls wait for. Now float (MV_FooBuffer, the reverb's buffer and coefficients), the
+volume scales computed once a call, not divided per sample; the reverb's buffer halves too (57 KB at 11025 Hz).
+
+--- a/Game/src/audiolib/mv_mix.c
++++ b/Game/src/audiolib/mv_mix.c
+@@ -369,19 +369,17 @@
+    uint32_t rate, const char *start, uint32_t length )
+ {
+ 	const unsigned char *src;
+-	double *dest;
++	float *dest;
+ 	unsigned int i;
++	// Retro-ByteBoi (patch 20): float, which the ESP32's FPU does (double is software), the scale once a call
++	const float scale = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
+ 
+ 	src = (const unsigned char *)start;
+-	dest = (double *)MV_MixDestination;
++	dest = (float *)MV_MixDestination;
+ 
+ 	for (i = 0; i < length; i++) {
+ 		int s = MV_cubic8to16(src, position, rate);
+-		double out;
+-		
+-		out = (double)s * (double)MV_LeftVolume / (double)MV_MaxVolume;
+-		out = out / ((double)0x8000);
+-		*dest += out;
++		*dest += s * scale;
+ 
+ 		position += rate;
+ 		dest += MV_Channels;
+@@ -395,22 +393,19 @@
+    uint32_t rate, const char *start, uint32_t length )
+ {
+ 	const unsigned char *src;
+-	double *dest;
++	float *dest;
+ 	unsigned int i;
++	// Retro-ByteBoi (patch 20): float, which the ESP32's FPU does (double is software), the scales once a call
++	const float left = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
++	const float right = (float)MV_RightVolume / (float)MV_MaxVolume / (float)0x8000;
+ 	
+ 	src = (const unsigned char *)start;
+-	dest = (double *)MV_MixDestination;
++	dest = (float *)MV_MixDestination;
+ 
+ 	for (i = 0; i < length; i++) {
+ 		int s = MV_cubic8to16(src, position, rate);
+-		double left, right;
+-		
+-		left = (double)MV_LeftVolume * (double)s / (double)MV_MaxVolume;
+-		left = left / ((double)0x8000);
+-		right = (double)(MV_RightVolume * s) / MV_MaxVolume;
+-		right = right / ((double)0x8000);
+-		dest[0] += left;
+-		dest[1] += right;
++		dest[0] += s * left;
++		dest[1] += s * right;
+ 
+ 		position += rate;
+ 		dest += MV_Channels;
+@@ -425,19 +420,17 @@
+    uint32_t rate, const char *start, uint32_t length )
+ {
+ 	const short *src;
+-	double *dest;
++	float *dest;
+ 	unsigned int i;
++	// Retro-ByteBoi (patch 20): float, which the ESP32's FPU does (double is software), the scale once a call
++	const float scale = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
+ 
+ 	src = (const short *)start;
+-	dest = (double *)MV_MixDestination;
++	dest = (float *)MV_MixDestination;
+ 
+ 	for (i = 0; i < length; i++) {
+ 		int s = MV_cubic16(src, position, rate);
+-		double out;
+-		
+-		out = (double)s * (double)MV_LeftVolume / (double)MV_MaxVolume;
+-		out = out / ((double)0x8000);
+-		*dest += out;
++		*dest += s * scale;
+ 
+ 		position += rate;
+ 		dest += MV_Channels;
+@@ -451,22 +444,19 @@
+    uint32_t rate, const char *start, uint32_t length )
+ {
+ 	const short *src;
+-	double *dest;
++	float *dest;
+ 	unsigned int i;
++	// Retro-ByteBoi (patch 20): float, which the ESP32's FPU does (double is software), the scales once a call
++	const float left = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
++	const float right = (float)MV_RightVolume / (float)MV_MaxVolume / (float)0x8000;
+ 	
+ 	src = (const short *)start;
+-	dest = (double *)MV_MixDestination;
++	dest = (float *)MV_MixDestination;
+ 
+ 	for (i = 0; i < length; i++) {
+ 		int s = MV_cubic16(src, position, rate);
+-		double left, right;
+-		
+-		left = (double)MV_LeftVolume * (double)s / (double)MV_MaxVolume;
+-		left = left / ((double)0x8000);
+-		right = (double)(MV_RightVolume * s) / MV_MaxVolume;
+-		right = right / ((double)0x8000);
+-		dest[0] += left;
+-		dest[1] += right;
++		dest[0] += s * left;
++		dest[1] += s * right;
+ 
+ 		position += rate;
+ 		dest += MV_Channels;
+--- a/Game/src/audiolib/mvreverb.c
++++ b/Game/src/audiolib/mvreverb.c
+@@ -1,7 +1,7 @@
+ #include "multivoc.h"
+ #include "_multivc.h"
+ 
+-extern double *MV_FooBuffer;
++extern float *MV_FooBuffer;
+ extern int MV_BufferSize;
+ extern int MV_SampleSize;
+ extern int MV_MaxVolume;
+@@ -9,7 +9,7 @@
+ extern int MV_MixRate;
+ extern int MV_Channels;
+ 
+-static double * reverbBuffer = 0;
++static float * reverbBuffer = 0;
+ static int delay = 0, CurrAddr;
+ 
+ static	int FB_SRC_A, FB_SRC_B, IIR_DEST_A0, IIR_DEST_A1, ACC_SRC_A0, ACC_SRC_A1, ACC_SRC_B0,
+@@ -17,10 +17,10 @@
+ 		ACC_SRC_C1, ACC_SRC_D0, ACC_SRC_D1, IIR_SRC_B1, IIR_SRC_B0, MIX_DEST_A0,
+ 		MIX_DEST_A1, MIX_DEST_B0, MIX_DEST_B1;
+ 	
+-static	double IIR_ALPHA, ACC_COEF_A, ACC_COEF_B, ACC_COEF_C, ACC_COEF_D, IIR_COEF, FB_ALPHA, FB_X,
++static	float IIR_ALPHA, ACC_COEF_A, ACC_COEF_B, ACC_COEF_C, ACC_COEF_D, IIR_COEF, FB_ALPHA, FB_X,
+ 		IN_COEF_L, IN_COEF_R;
+ 
+-static  double iRVBLeft, iRVBRight;
++static  float iRVBLeft, iRVBRight;
+ 
+ static int cnv_offset(int src)
+ {
+@@ -71,16 +71,16 @@
+ 		FB_X = 0.646484375;
+ 		IN_COEF_L = -2.;
+ 		IN_COEF_R = -2.;
+-		if (reverbBuffer) reverbBuffer = (double*) realloc(reverbBuffer, new_delay * sizeof(double));
+-		else reverbBuffer = (double*) malloc(new_delay * sizeof(double));
+-		memset(reverbBuffer, 0, new_delay * sizeof(double));
++		if (reverbBuffer) reverbBuffer = (float*) realloc(reverbBuffer, new_delay * sizeof(float));
++		else reverbBuffer = (float*) malloc(new_delay * sizeof(float));
++		memset(reverbBuffer, 0, new_delay * sizeof(float));
+ 		delay = new_delay;
+ 		CurrAddr = 0;
+ 	}
+ 
+ }
+ 
+-double g_buffer(int iOff, double *ptr)                          // get_buffer content helper: takes care about wraps
++float g_buffer(int iOff, float *ptr)                          // get_buffer content helper: takes care about wraps
+ {
+ 	int correctDelay = delay;
+ 	if(!correctDelay)
+@@ -98,10 +98,10 @@
+ 	{
+ 		iOff=correctDelay-(0-iOff);
+ 	}
+-	return (double)*(ptr+iOff);
++	return (float)*(ptr+iOff);
+ }
+ 
+-void s_buffer(int iOff,double iVal, double *ptr)                // set_buffer content helper: takes care about wraps and clipping
++void s_buffer(int iOff,float iVal, float *ptr)                // set_buffer content helper: takes care about wraps and clipping
+ {
+ 	int correctDelay = delay;
+ 	if(!correctDelay)
+@@ -122,7 +122,7 @@
+ 	*(ptr+iOff)=iVal;
+ }
+ 
+-void s_buffer1(int iOff,double iVal, double *ptr)                // set_buffer (+1 sample) content helper: takes care about wraps and clipping
++void s_buffer1(int iOff,float iVal, float *ptr)                // set_buffer (+1 sample) content helper: takes care about wraps and clipping
+ {
+ 	int correctDelay = delay;
+ 	if(!correctDelay)
+@@ -143,19 +143,19 @@
+ 	*(ptr+iOff)=iVal;
+ }
+ 
+-double MixREVERBLeft(double INPUT_SAMPLE_L, double INPUT_SAMPLE_R, double *ptr)
++float MixREVERBLeft(float INPUT_SAMPLE_L, float INPUT_SAMPLE_R, float *ptr)
+ {
+-	double ACC0,ACC1,FB_A0,FB_A1,FB_B0,FB_B1;
++	float ACC0,ACC1,FB_A0,FB_A1,FB_B0,FB_B1;
+ 	
+-	const double IIR_INPUT_A0 = (g_buffer(IIR_SRC_A0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
+-	const double IIR_INPUT_A1 = (g_buffer(IIR_SRC_A1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
+-	const double IIR_INPUT_B0 = (g_buffer(IIR_SRC_B0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
+-	const double IIR_INPUT_B1 = (g_buffer(IIR_SRC_B1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
+-	
+-	const double IIR_A0 = (IIR_INPUT_A0 * IIR_ALPHA) + (g_buffer(IIR_DEST_A0, ptr) * (1.f - IIR_ALPHA));
+-	const double IIR_A1 = (IIR_INPUT_A1 * IIR_ALPHA) + (g_buffer(IIR_DEST_A1, ptr) * (1.f - IIR_ALPHA));
+-	const double IIR_B0 = (IIR_INPUT_B0 * IIR_ALPHA) + (g_buffer(IIR_DEST_B0, ptr) * (1.f - IIR_ALPHA));
+-	const double IIR_B1 = (IIR_INPUT_B1 * IIR_ALPHA) + (g_buffer(IIR_DEST_B1, ptr) * (1.f - IIR_ALPHA));
++	const float IIR_INPUT_A0 = (g_buffer(IIR_SRC_A0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
++	const float IIR_INPUT_A1 = (g_buffer(IIR_SRC_A1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
++	const float IIR_INPUT_B0 = (g_buffer(IIR_SRC_B0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
++	const float IIR_INPUT_B1 = (g_buffer(IIR_SRC_B1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
++	
++	const float IIR_A0 = (IIR_INPUT_A0 * IIR_ALPHA) + (g_buffer(IIR_DEST_A0, ptr) * (1.f - IIR_ALPHA));
++	const float IIR_A1 = (IIR_INPUT_A1 * IIR_ALPHA) + (g_buffer(IIR_DEST_A1, ptr) * (1.f - IIR_ALPHA));
++	const float IIR_B0 = (IIR_INPUT_B0 * IIR_ALPHA) + (g_buffer(IIR_DEST_B0, ptr) * (1.f - IIR_ALPHA));
++	const float IIR_B1 = (IIR_INPUT_B1 * IIR_ALPHA) + (g_buffer(IIR_DEST_B1, ptr) * (1.f - IIR_ALPHA));
+ 	
+ 	s_buffer1(IIR_DEST_A0, IIR_A0, ptr);
+ 	s_buffer1(IIR_DEST_A1, IIR_A1, ptr);
+@@ -188,12 +188,12 @@
+ 	CurrAddr++;
+ 	if(CurrAddr>delay-1) CurrAddr=0;
+ 	
+-	return (double)iRVBLeft;
++	return (float)iRVBLeft;
+ }
+ 
+-double MixREVERBRight(void)
++float MixREVERBRight(void)
+ {
+-	return (double)iRVBRight;
++	return (float)iRVBRight;
+ }
+ 
+ void MV_FPReverb(int volume)
+@@ -216,12 +216,14 @@
+ 
+ //	OutputDebugStringA(err);
+ 	
++	// Retro-ByteBoi (patch 20): in float, which the ESP32's FPU does (double is software), the scale once a call
++	const float scale = (float)volume / (float)MV_MaxVolume;
+ 	if (MV_Channels == 1)
+ 	{
+ 		for (i = 0; i < count; i++)
+ 		{
+-			double temp = MV_FooBuffer[i];
+-			MV_FooBuffer[i] += ((MixREVERBLeft(temp, temp, reverbBuffer) + MixREVERBRight()) * .5) * (double)volume / (double)MV_MaxVolume;
++			float temp = MV_FooBuffer[i];
++			MV_FooBuffer[i] += ((MixREVERBLeft(temp, temp, reverbBuffer) + MixREVERBRight()) * .5f) * scale;
+ 		}
+ 	}
+ 	else
+@@ -229,9 +231,8 @@
+ 		count >>= 1;
+ 		for (i = 0; i < count; i++)
+ 		{
+-			double left = MV_FooBuffer[i*2];
+-			double right = MV_FooBuffer[i*2+1];
+-			double scale = (double)volume / (double)MV_MaxVolume;
++			float left = MV_FooBuffer[i*2];
++			float right = MV_FooBuffer[i*2+1];
+ 			left += MixREVERBLeft(left, right, reverbBuffer) * scale;
+ 			right += MixREVERBRight() * scale;
+ 			MV_FooBuffer[i*2] = left;
+@@ -265,7 +266,7 @@
+ 
+ 	for (i = 0; i < count; i++)
+ 	{
+-		int out = (int)((MV_FooBuffer[i] * (double)0x8000));
++		int out = (int)((MV_FooBuffer[i] * (float)0x8000));
+ 		if (out < -32768) pdest[i] = -32768;
+ 		else if (out > 32767) pdest[i] = 32767;
+ 		else pdest[i] = out;
+@@ -278,7 +279,7 @@
+ 
+ 	for (i = 0; i < count; i++)
+ 	{
+-		int out = ((int)((MV_FooBuffer[i] * (double)0x80)));
++		int out = ((int)((MV_FooBuffer[i] * (float)0x80)));
+ 		if (out < -128) dest[i] = 0;
+ 		else if (out > 127) dest[i] = 255;
+ 		else dest[i] = out + 0x80;
+--- a/Game/src/audiolib/multivoc.c
++++ b/Game/src/audiolib/multivoc.c
+@@ -125,7 +125,7 @@
+ static int   MV_BufferDescriptor;
+ static int   MV_BufferEmpty[ NumberOfBuffers ];
+ char *MV_MixBuffer[ NumberOfBuffers + 1 ];
+-double *MV_FooBuffer = NULL;
++float *MV_FooBuffer = NULL; // Retro-ByteBoi (patch 20): float, as the mixers
+ 
+ static VoiceNode *MV_Voices = NULL;
+ 
+@@ -464,7 +464,7 @@
+ 	}
+ 	
+ 	{
+-		ClearBuffer_DW( MV_FooBuffer, 0, sizeof(double) / 4 * MV_BufferSize / MV_SampleSize * MV_Channels);
++		ClearBuffer_DW( MV_FooBuffer, 0, sizeof(float) / 4 * MV_BufferSize / MV_SampleSize * MV_Channels);
+ 		MV_BufferEmpty[ MV_MixPage ] = TRUE;
+ 	}
+ 	
+@@ -3114,7 +3114,7 @@
+    MV_SetVolume( MV_MaxTotalVolume );
+ 
+ 
+-   MV_FooMemory = sizeof(double) * MixBufferSize * numchannels + 1024;
++   MV_FooMemory = sizeof(float) * MixBufferSize * numchannels + 1024;
+    status = USRHOOKS_GetMem( ( void ** )&ptr, MV_FooMemory);
+    if ( status != USRHOOKS_Ok )
+    {

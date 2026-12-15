@@ -1,0 +1,59 @@
+Retro-ByteBoi: the OPL synth's mix buffer holds 256 samples, not a second's.
+
+OPL_Init allocated opl_sample_rate samples of 32 bits: 88 KB at Doom's 22050 Hz, from PSRAM the zone heap (textures,
+levels) needs, 44 KB at Duke's 11025 Hz; a render is 631 samples at most (Doom's tic), Duke's 256. FillBuffer now
+renders in chunks of the buffer; the synth splits its blocks at LFO steps anyway, so the output is the same.
+
+--- a/prboom-go/components/prboom/opl.c
++++ b/prboom-go/components/prboom/opl.c
+@@ -77,6 +77,9 @@
+ // Temporary mixing buffer used by the mixing callback.
+ 
+ static int32_t *mix_buffer = NULL;
++// Retro-ByteBoi (patch 42): the synth renders this many samples at a time into mix_buffer; it held a second's worth
++// (Doom 88 KB of PSRAM, the zone's; Duke 44 KB), the players render at most 631 a call
++#define MIX_BUFFER_SAMPLES 256
+ 
+ // Register number that was written.
+ 
+@@ -107,7 +110,7 @@
+     current_time = 0;
+ 
+ 
+-    mix_buffer = malloc(opl_sample_rate * sizeof(int32_t));
++    mix_buffer = malloc(MIX_BUFFER_SAMPLES * sizeof(int32_t));
+ 
+     // Create the emulator structure:
+ 
+@@ -246,17 +249,17 @@
+ 
+ static void FillBuffer(int16_t *buffer, unsigned int nsamples)
+ {
+-    unsigned int i;
++    unsigned int i, n;
+     int sampval;
+-    
+-    // FIXME???
+-    //assert(nsamples < opl_sample_rate);
+ 
+-    Chip__GenerateBlock2(&opl_chip, nsamples, mix_buffer);
++    for (; nsamples > 0; nsamples -= n, buffer += 2 * n) // Retro-ByteBoi: in mix_buffer's chunks (patch 42)
++    {
++    n = nsamples < MIX_BUFFER_SAMPLES ? nsamples : MIX_BUFFER_SAMPLES;
++    Chip__GenerateBlock2(&opl_chip, n, mix_buffer);
+ 
+     // Mix into the destination buffer, doubling up into stereo.
+ 
+-    for (i=0; i<nsamples; ++i)
++    for (i=0; i<n; ++i)
+     {
+         sampval = mix_buffer[i] * mus_opl_gain / 50;
+         // clip
+@@ -267,6 +270,7 @@
+         buffer[i * 2] = (int16_t) sampval;
+         buffer[i * 2 + 1] = (int16_t) sampval;
+     }
++    }
+ }
+ 
+ 

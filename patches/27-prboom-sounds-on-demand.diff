@@ -1,0 +1,142 @@
+Retro-ByteBoi: sound effects read when first played and unlocked once unused, not all locked at start-up.
+retro-go's I_InitSound cached every sound lump, locked (PU_STATIC) for good: Freedoom 1's 69 sounds are 1.4 MB,
+Freedoom 2's 109 are 2.4 MB, of a ~4.2 MB PSRAM heap the zone can only purge PU_CACHE from. With the level's 0.9 MB,
+what was left was purgeable cache in fragments: in esp-emu, Freedoom 1's first title demo failed Z_Malloc on a 45 KB
+composite texture with 118 KB free, the largest block 10 KB (I_Error, a reboot). Now a sound's lump is locked while
+a channel plays it and unlocked (purgeable) 200 ms after it was last seen in use (I_GetTimeMS: retro-go's Speed
+scales I_GetTime): the sound task reads a channel's sound for at most a pass over a buffer (a tic) after the main
+task stops it, and reads the pointer once a sample; a channel gets its sound last, after its position and rate.
+Locking and unlocking stay in the main task (I_StartSound, I_StopSound): the zone isn't thread-safe.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -80,10 +80,18 @@
+     size_t pos;
+     float factor;
+     int starttic;
++    int id; // Retro-ByteBoi: its sound, whose lump it holds
+ } channel_t;
+ 
+ static channel_t channels[NUM_MIX_CHANNELS];
++// Retro-ByteBoi: a sound is read when first played and its lump stays locked while in use, then is unlocked (purgeable
++// cache) once unused for SFX_RELEASE_MS: retro-go locked every one at start-up, PSRAM the zone could never purge
++// (Freedoom 1's sounds 1.4 MB, Freedoom 2's 2.4 MB, of ~4.2): textures then failed to find room. The wait outlasts
++// the sound task's pass over a buffer (a tic), the longest it reads a channel's sound after the main task stopped it;
++// in milliseconds, not I_GetTime's tics, which retro-go's Speed setting scales (and turns back when lowered).
++#define SFX_RELEASE_MS 200
+ static const doom_sfx_t *sfx[NUMSFX];
++static int sfx_used[NUMSFX]; // I_GetTimeMS() when last seen playing or stopped
+ static rg_audio_sample_t mixbuffer[AUDIO_BUFFER_LENGTH];
+ static const music_player_t *music_player = &opl_synth_player;
+ static bool musicPlaying = false;
+@@ -379,23 +387,49 @@
+ {
+ }
+ 
++// Main task only (the zone isn't thread-safe)
++static void release_sounds(int now)
++{
++    for (int i = 0; i < NUM_MIX_CHANNELS; i++)
++        if (channels[i].sfx)
++            sfx_used[channels[i].id] = now;
++    for (int id = 1; id < NUMSFX; id++)
++        if (sfx[id] && now - sfx_used[id] >= SFX_RELEASE_MS)
++        {
++            W_UnlockLumpNum(S_sfx[id].lumpnum);
++            sfx[id] = NULL;
++        }
++}
++
++static void stop_channel(channel_t *chan)
++{
++    if (chan->sfx)
++        sfx_used[chan->id] = I_GetTimeMS();
++    chan->sfx = NULL;
++}
++
+ int I_StartSound(int sfxid, int channel, int vol, int sep, int pitch, int priority)
+ {
+     int oldest = gametic;
+     int slot = 0;
+ 
+     // Unknown sound
+-    if (!sfx[sfxid])
++    if (sfxid < 1 || sfxid >= NUMSFX || S_sfx[sfxid].lumpnum == -1)
+         return -1;
+ 
++    release_sounds(I_GetTimeMS());
++    if (!sfx[sfxid])
++        sfx[sfxid] = W_CacheLumpNum(S_sfx[sfxid].lumpnum);
++    sfx_used[sfxid] = I_GetTimeMS();
++
+     // These sound are played only once at a time. Stop any running ones.
+     if (sfxid == sfx_sawup || sfxid == sfx_sawidl || sfxid == sfx_sawful
+         || sfxid == sfx_sawhit || sfxid == sfx_stnmov || sfxid == sfx_pistol)
+     {
+         for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+         {
+-            if (channels[i].sfx == sfx[sfxid])
+-                channels[i].sfx = NULL;
++            if (channels[i].sfx && channels[i].id == sfxid)
++                stop_channel(&channels[i]);
+         }
+     }
+ 
+@@ -415,10 +449,12 @@
+     }
+ 
+     channel_t *chan = &channels[slot];
+-    chan->sfx = sfx[sfxid];
+-    chan->factor = (float)chan->sfx->samplerate / snd_samplerate;
++    stop_channel(chan); // a stolen channel
++    chan->id = sfxid;
++    chan->factor = (float)sfx[sfxid]->samplerate / snd_samplerate;
+     chan->pos = 0;
+     chan->starttic = gametic; // Retro-ByteBoi: for stealing the oldest channel
++    chan->sfx = sfx[sfxid]; // last: the sound task mixes a channel once it has a sound
+ 
+     return slot;
+ }
+@@ -426,7 +462,7 @@
+ void I_StopSound(int handle)
+ {
+     if (handle < NUM_MIX_CHANNELS)
+-        channels[handle].sfx = NULL;
++        stop_channel(&channels[handle]);
+ }
+ 
+ bool I_SoundIsPlaying(int handle)
+@@ -468,16 +504,17 @@
+                 for (int i = 0; i < NUM_MIX_CHANNELS; i++)
+                 {
+                     channel_t *chan = &channels[i];
+-                    if (!chan->sfx)
++                    const doom_sfx_t *s = chan->sfx; // read once: the main task may stop the channel meanwhile
++                    if (!s)
+                         continue;
+ 
+                     size_t pos = (size_t)(chan->pos++ * chan->factor);
+ 
+-                    if (pos >= chan->sfx->length)
++                    if (pos >= s->length)
+                     {
+                         chan->sfx = NULL;
+                     }
+-                    else if ((sample = chan->sfx->samples[pos]))
++                    else if ((sample = s->samples[pos]))
+                     {
+                         totalSample += sample - 127;
+                         totalSources++;
+@@ -517,12 +554,6 @@
+ 
+ void I_InitSound(void)
+ {
+-    for (int i = 1; i < NUMSFX; i++)
+-    {
+-        if (S_sfx[i].lumpnum != -1)
+-            sfx[i] = W_CacheLumpNum(S_sfx[i].lumpnum);
+-    }
+-
+     music_player->init(snd_samplerate);
+     music_player->setvolume(snd_MusicVolume);
+ 

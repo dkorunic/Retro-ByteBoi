@@ -1,0 +1,51 @@
+--- a/Engine/src/filesystem.c
++++ b/Engine/src/filesystem.c
+@@ -465,6 +465,18 @@
+ static uint8_t  lzwbuflock[5];
+ static short *lzwbuf2, *lzwbuf3;
+ 
++// Retro-ByteBoi: the codes are packed at any bit, so their 32-bit windows start at any byte: little-endian, a byte
++// at a time (the ESP32 faults on a misaligned 32-bit load or store; patch 05 aligns the buffers themselves)
++static uint32_t lzw_get32(const uint8_t *p)
++{
++	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++static void lzw_or32(uint8_t *p, uint32_t v)
++{
++	p[0] |= v; p[1] |= v >> 8; p[2] |= v >> 16; p[3] |= v >> 24;
++}
++
+ 
+ 
+ int32_t compress(uint8_t  *lzwinbuf, int32_t uncompleng, uint8_t  *lzwoutbuf)
+@@ -501,8 +513,7 @@
+ 		lzwbuf2[addrcnt] = -1;
+ 		lzwbuf3[addrcnt] = -1;
+         
+-		longptr = (int32_t *)&lzwoutbuf[bitcnt>>3];
+-		longptr[0] |= (addr<<(bitcnt&7));
++		lzw_or32(&lzwoutbuf[bitcnt>>3], addr<<(bitcnt&7));
+ 		bitcnt += numbits;
+ 		if ((addr&((oneupnumbits>>1)-1)) > ((addrcnt-1)&((oneupnumbits>>1)-1)))
+ 			bitcnt--;
+@@ -511,8 +522,7 @@
+ 		if (addrcnt > oneupnumbits) { numbits++; oneupnumbits <<= 1; }
+ 	} while ((bytecnt1 < uncompleng) && (bitcnt < (uncompleng<<3)));
+     
+-	longptr = (int32_t *)&lzwoutbuf[bitcnt>>3];
+-	longptr[0] |= (addr<<(bitcnt&7));
++	lzw_or32(&lzwoutbuf[bitcnt>>3], addr<<(bitcnt&7));
+ 	bitcnt += numbits;
+ 	if ((addr&((oneupnumbits>>1)-1)) > ((addrcnt-1)&((oneupnumbits>>1)-1)))
+ 		bitcnt--;
+@@ -547,8 +557,7 @@
+ 	numbits = 8; oneupnumbits = (1<<8);
+ 	do
+ 	{
+-		longptr = (int32_t *)&lzwinbuf[bitcnt>>3];
+-		dat = ((longptr[0]>>(bitcnt&7)) & (oneupnumbits-1));
++		dat = ((int32_t)lzw_get32(&lzwinbuf[bitcnt>>3])>>(bitcnt&7)) & (oneupnumbits-1);
+ 		bitcnt += numbits;
+ 		if ((dat&((oneupnumbits>>1)-1)) > ((currstr-1)&((oneupnumbits>>1)-1)))
+         { dat &= ((oneupnumbits>>1)-1); bitcnt--; }

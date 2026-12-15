@@ -1,0 +1,26 @@
+diff -ru a/Engine/src/build.h b/Engine/src/build.h
+--- a/Engine/src/build.h	2026-12-14 21:31:14.558877045 +0000
++++ b/Engine/src/build.h	2026-12-14 21:33:19.613866402 +0000
+@@ -20,8 +20,11 @@
+ 
+ #define MAXSTATUS 1024
+ #define MAXPLAYERS 16
+-#define MAXXDIM 1600
+-#define MAXYDIM 1200
++/* Retro-ByteBoi: the one video mode (port/video.c), not 1600x1200: the per-column and per-row tables
++   (umost, dmost, swall, ylookup...) and smost shrink, and fit in internal RAM (linker.lf). 320 rows, not 200: the
++   tilted view (dying, game.c's displayrooms) draws into a 320x320 tile (setviewtotile fills ylookup, lastx). */
++#define MAXXDIM 320
++#define MAXYDIM 320
+ #define MAXPALOOKUPS 256
+ #define MAXPSKYTILES 256
+ #define MAXSPRITESONSCREEN 1024
+@@ -169,7 +171,7 @@
+ EXTERN int32_t visibility, parallaxvisibility;
+ 
+ EXTERN int32_t windowx1, windowy1, windowx2, windowy2;
+-EXTERN short startumost[MAXXDIM], startdmost[MAXXDIM];
++EXTERN short startumost[MAXXDIM+1], startdmost[MAXXDIM+1]; /* Retro-ByteBoi: +1 as umost's: drawsprite reads column xdimen */
+ 
+ EXTERN short pskyoff[MAXPSKYTILES], pskybits;
+ 

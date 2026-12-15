@@ -1,0 +1,13 @@
+--- a/Game/src/config.c
++++ b/Game/src/config.c
+@@ -301,7 +301,9 @@
+ 	}
+ 
+    
+-       numkeyentries = SCRIPT_NumberEntries( scripthandle, "KeyDefinitions" );
++       // Retro-ByteBoi: the defaults only: port/input.c sends the buttons as their keys, and a DUKE3D.CFG from a PC
++       // with its own bindings would leave buttons doing nothing or the wrong thing
++       numkeyentries = 0;
+ 
+    for (i=0;i<numkeyentries;i++)  // i = number in which the functions appear in duke3d.cfg
+       {

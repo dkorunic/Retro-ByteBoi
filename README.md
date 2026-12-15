@@ -1,0 +1,135 @@
+# Retro-ByteBoi
+
+[retro-go](https://github.com/ducalex/retro-go) firmware for the CircuitMess ByteBoi (revisions 1.1, 2.0 and 2.6;
+not 1.0), centred on Doom. One image holds:
+
+- **Doom** (PrBoom 2.5.0, retro-go's `prboom-go`): Doom, Doom II, Freedoom and Boom/MBF PWADs, with sound effects
+  and OPL music.
+- **Duke Nukem 3D** ([Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D)): shareware or full game.
+- **retro-go's launcher and emulators**: NES, Game Boy / Color, Master System, Game Gear, PC Engine
+  (`retro-core`) and Mega Drive / Genesis (`gwenesis`). SNES, Lynx, Game & Watch and ColecoVision are left out:
+  no room in the 4 MB flash.
+
+Games, ROMs and saves live on the SD card. In every app:
+
+- **Auto-sleep**: after 5 minutes without input (dimmed 10 s before) the ByteBoi powers off as its stock firmware
+  does. Off, 1, 5, 15 or 30 minutes: "Auto sleep" in retro-go's options (C + Up).
+- **Empty battery**: at 1% or less it powers off. Doom and Duke also blink a battery icon at 15%.
+- **Resume** (Doom, Duke): a game in progress at an auto-sleep or empty battery is saved and resumes at the next
+  power-on. The power switch cuts power at once: save first.
+- **Saves survive power cuts**: a save interrupted by power loss keeps the previous one.
+
+![Freedoom: Phase 1 on the ByteBoi's 320x240 screen](demo.gif)
+
+*The firmware's engine run on a PC: Freedoom: Phase 1, the start of its DEMO1.*
+
+**Status: not yet tested on a ByteBoi.** It passes PC smoke tests and boots in Espressif's ESP32 emulator into the
+launcher, Doom and Duke Nukem 3D. Display orientation and colours, buttons, SD card and speaker are unconfirmed on
+real hardware: [DEVELOPMENT.md](DEVELOPMENT.md#first-test-on-a-device) lists what to check.
+
+## Install
+
+Back up the stock firmware first (the browser installer can't):
+
+```shell
+esptool.py --chip esp32 -p /dev/ttyUSB0 read_flash 0 0x400000 byteboi-stock.bin    # back up (4 MB)
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 byteboi-stock.bin          # restore later
+```
+
+Then flash with the [browser installer](https://dkorunic.github.io/Retro-ByteBoi/) (desktop Chrome, Edge or
+Opera; "Erase device" is optional), or download `retro-byteboi.bin` from the
+[releases](https://github.com/dkorunic/Retro-ByteBoi/releases) and write it at `0x0`, to install or update:
+
+```shell
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 retro-byteboi.bin
+```
+
+The port is `COMx` on Windows and `/dev/cu.usbserial-...` on macOS.
+
+## SD card
+
+FAT32:
+
+```
+roms/doom/DOOM.WAD        Doom (registered, Ultimate or shareware DOOM1.WAD)
+roms/doom/DOOM2.WAD       Doom II; also TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .zip)
+roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optional
+roms/<system>/            emulator ROMs, below
+```
+
+The ByteBoi starts in retro-go's launcher, one tab per system. A PWAD asks for its IWAD. Later power-ons go
+straight back to the last game (the launcher's "Startup" option); quitting from retro-go's menu returns to the
+launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, retro-go's settings to
+`retro-go/config/`.
+
+### Duke Nukem 3D
+
+The 1.3D shareware is freely distributable: `duke3d/tools/get_shareware.sh` downloads it into `duke3d/data/`;
+copy `DUKE3D.GRP` and `DUKE.RTS` from there. The full game (1.4 or Atomic Edition) works too
+(tried on a PC). Sound is mono 11 kHz,
+music on Doom's OPL synth with Duke's own instruments. The buttons are the game's default keys (a `DUKE3D.CFG`'s
+bindings are ignored). A power-off while a level loads waits up to 15 s, then goes without the resume save.
+
+![Duke Nukem 3D on the ByteBoi's 320x240 screen](duke3d/demo.gif)
+
+*The firmware's game run on a PC: the full game's DEMO1, 320x200 as retro-go shows it.*
+
+### Emulator ROMs
+
+| Folder       | System                  | Files                     |
+|--------------|-------------------------|---------------------------|
+| `roms/nes`   | NES / Famicom           | `.nes .fc .fds .nsf .zip` |
+| `roms/gb`    | Game Boy                | `.gb .gbc .zip`           |
+| `roms/gbc`   | Game Boy Color          | `.gbc .gb .zip`           |
+| `roms/sms`   | Master System, SG-1000  | `.sms .sg .zip`           |
+| `roms/gg`    | Game Gear               | `.gg .zip`                |
+| `roms/md`    | Mega Drive / Genesis    | `.md .gen .bin .zip`      |
+| `roms/pce`   | PC Engine               | `.pce .zip`               |
+
+A `.zip` holds exactly one ROM. Optional BIOS files go in `retro-go/bios/` (`gb_bios.bin`, `gbc_bios.bin`;
+`fds_bios.bin` is needed for `.fds`). Saves and save states go to `retro-go/saves/<system>/`, cover art to
+`romart/<system>/`. More in [retro-go's README](https://github.com/ducalex/retro-go#readme).
+
+### Finding PWADs
+
+PrBoom 2.5.0 plays vanilla, limit-removing, Boom and MBF maps, including DEHACKED lumps inside the WAD. Not
+ZDoom/GZDoom maps (UDMF, Hexen format, ACS, `.pk3`), MBF21, UMAPINFO, or a separate `.deh` file. Very large maps
+may run out of the 4 MB of PSRAM. A WAD's `.txt` usually says what it needs: pick none, Boom or MBF. Sources:
+[idgames](https://www.doomworld.com/idgames/levels/) (`doom/`, `doom2/`; `Ports/` only for Boom/MBF),
+[wad-archive.com's PrBoom tag](https://www.wad-archive.com/Category/WADs/Engine/PrBoom), and
+[archive.org's doom-wads](https://archive.org/download/doom-wads) (skip its `.pk3` files).
+
+## Controls
+
+| ByteBoi | Doom | Duke Nukem 3D |
+|---|---|---|
+| D-pad | move, turn; menus | walk, turn; menus |
+| A | fire; confirm | fire; confirm |
+| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back |
+| C | use (doors, switches) | open, use; confirm |
+| C + A | next weapon | next weapon |
+| C + Down, C + Left/Right | | use the inventory item, choose it |
+| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu |
+| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options |
+
+In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION. Duke's saves are named
+after their level (no keyboard).
+
+## Not supported
+
+- ByteBoi v1.0 (another display; buttons on an I/O expander): the firmware switches off at once.
+- Multiplayer: built without networking.
+- retro-go's save states in Doom and Duke: use the games' own save slots.
+- Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
+  RAM is written).
+
+## Development
+
+Building, testing on a PC and in an emulator, performance and CI: [DEVELOPMENT.md](DEVELOPMENT.md). What each
+patch does: [PATCHES.md](PATCHES.md).
+
+## License
+
+GPL v2 ([LICENSE](LICENSE)), as retro-go, PrBoom and Chocolate Duke3D, whose BUILD engine sources are also under
+Ken Silverman's BUILD licence (`duke3d/port/video.c` is derived from them). Doom and Doom II WADs and Duke Nukem 3D's
+GRP are not included: use your own copies (or [Freedoom](https://freedoom.github.io/), Duke's shareware).

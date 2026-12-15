@@ -1,0 +1,245 @@
+# Where libduke3d.a goes in memory (ESP-IDF linker fragment). Check: xtensa-esp32-elf-nm duke3d.elf: IRAM
+# 0x4008xxxx-0x4009xxxx, DRAM 0x3ffbxxxx-0x3fffxxxx, PSRAM 0x3f8xxxxx-0x3fbxxxxx; idf.py size for the totals.
+#
+# Variables: the game's 2 MB (map, sprites, actors, tile tables) in PSRAM, not the ESP32's ~300 KB of DRAM. A
+# scheme of our own: IDF's extram_bss is defined only by esp_wifi's fragment, which this build doesn't load, and it
+# wouldn't take COMMON (the game's tentative definitions, -fcommon).
+# But not the renderer's per-pixel and per-column state (asm1, vplce, globalx..., umost, swall, ylookup...): in
+# internal RAM, as in DOS Duke3D's conventional memory, so the textures streaming through the cache it shares with
+# PSRAM don't evict them. Those are engine.c's, which builds with -fno-common (port.cmake): each variable its own
+# .bss.<name>. engine.c's large arrays, and its small ones the renderer doesn't touch, are listed for PSRAM
+# (duke_engine_cold_bss); the rest of engine.c's, ~29 KB, stays internal, reciptable (8 KB) included: the sloped
+# floors' and grouscan's divisions read it every few pixels. A new large array in engine.c belongs
+# in that list. Not the other way round (list the hot ones): ldgen excludes an object from the archive's PSRAM rule
+# only when its own entry covers all of its sections, and that rule comes first in the linker script.
+# draw.c's and port/video.c's variables, all small and all the renderer's, go internal whole. So do the OPL
+# synthesizer's (prboom-go's opl.c, dbopl.c, oplplayer.c; ~13 KB, read per sample on core 1, as in prboom-go).
+#
+# Code: the renderer's in IRAM, as Doom's patch 04, not fetched through that cache: draw.c (the column and span
+# drawers), fixedPoint_math.c (clearbuf, copybuf), and engine.c's scan loops (drawalls, with ceilscan, florscan
+# and their hline loops inlined; walls, masked walls, sloped floors, sky), the sprites' (drawsprite, with
+# ceilspritescan inlined: wall and floor sprites' columns and rows; wallmost and owallmost, their clipping per
+# column) and the sector walk's (scansector, and the bunch ordering: wallfront, bunchfront, spritewallfront, as
+# Doom's BSP). ~37 KB. A fragment can't name GCC's clones (maskwallscan$constprop$0...): engine.c is built without
+# them (CMakeLists.txt).
+# The reverb (mvreverb.c), per sample on core 1 in echo areas, as the OPL synthesizer: its code in IRAM, and its
+# coefficients and buffer offsets, ~40 words read per sample, internal.
+# The OPL synthesizer's per-sample code likewise (its variables are internal, above): dbopl.c's OPL2 path
+# (Chip__GenerateBlock2, which opl.c calls, Channel__BlockTemplate and its 2-operator FM/AM entries, the operators'
+# envelope steps) and opl.c's OPL_Render_Samples, ~4.3 KB. Not the OPL3 path (GenerateBlock3, the sm3 entries) nor
+# percussion mode: unused or rare here.
+# The sound mixer, per sample on core 1 likewise: mv_mix.c's float mixers and their resamplers (the only ones
+# multivoc.c picks: its 8/16-bit integer mixers stay in flash, unused; mv_mix.c builds without clones,
+# CMakeLists.txt), multivoc.c's MV_Mix and MV_ServiceVoc (each division, per voice) with multivoc.c's variables
+# but MV_PanTable (4 KB, read as a voice starts or pans: PSRAM, as engine.c's cold list), and port/audio.c
+# (port_audio_mix, its state) in IRAM and internal RAM. port/music.c's variables too (port_music_mix's 1 KB
+# buffer, the synthesizer's output, per sample), but its timbre bank and velocities (6.5 KB, read at a note's start).
+
+[sections:duke_bss]
+entries:
+    .bss+
+    COMMON
+
+[sections:duke_engine_cold_bss]
+entries:
+    .bss.bunchWallsList
+    .bss.bunchfirst
+    .bss.bunchlast
+    .bss.clipit
+    .bss.headspritesect
+    .bss.headspritestat
+    .bss.maskwall
+    .bss.nextspritesect
+    .bss.nextspritestat
+    .bss.permfifo
+    .bss.picsiz
+    .bss.prevspritesect
+    .bss.prevspritestat
+    .bss.pvWalls
+    .bss.radarang
+    .bss.sector
+    .bss.shlookup
+    .bss.sintable
+    .bss.slopalookup
+    .bss.smost
+    .bss.smoststart
+    .bss.smostwall
+    .bss.sprite
+    .bss.spritesx
+    .bss.spritesy
+    .bss.spritesz
+    .bss.sqrtable
+    .bss.tempbuf
+    .bss.tilefilenum
+    .bss.tilefileoffs
+    .bss.tsprite
+    .bss.tspriteptr
+    .bss.wall
+    .bss.show2dsprite
+    .bss.show2dwall
+    .bss.validmode
+    .bss.validmodexdim
+    .bss.validmodeydim
+    .bss.bdist
+    .bss.gdist
+    .bss.rdist
+    .bss.palette
+    .bss.colhead
+    .bss.colnext
+    .bss.britable
+    .bss.smalltextfont
+    .bss.textfont
+    .bss.dotp1
+    .bss.dotp2
+
+[sections:duke_hot_text]
+entries:
+    .literal.drawalls
+    .literal.wallscan
+    .literal.maskwallscan
+    .literal.transmaskwallscan
+    .literal.transmaskvline
+    .literal.grouscan
+    .literal.parascan
+    .literal.hline
+    .literal.slowhline
+    .literal.ceilspritehline
+    .literal.prepwall
+    .literal.krecip
+    .literal.drawsprite
+    .literal.wallmost
+    .literal.owallmost
+    .literal.scansector
+    .literal.wallfront
+    .literal.bunchfront
+    .literal.spritewallfront
+    .text.drawalls
+    .text.wallscan
+    .text.maskwallscan
+    .text.transmaskwallscan
+    .text.transmaskvline
+    .text.grouscan
+    .text.parascan
+    .text.hline
+    .text.slowhline
+    .text.ceilspritehline
+    .text.prepwall
+    .text.krecip
+    .text.drawsprite
+    .text.wallmost
+    .text.owallmost
+    .text.scansector
+    .text.wallfront
+    .text.bunchfront
+    .text.spritewallfront
+
+[sections:duke_mixer_cold_bss]
+entries:
+    .bss.MV_PanTable
+
+[sections:duke_opl_text]
+entries:
+    .literal.Chip__GenerateBlock2
+    .literal.Channel__BlockTemplate
+    .literal.Channel__BlockTemplate_sm2FM
+    .literal.Channel__BlockTemplate_sm2AM
+    .literal.Operator__TemplateVolumeOFF
+    .literal.Operator__TemplateVolumeRELEASE
+    .literal.Operator__TemplateVolumeSUSTAIN
+    .literal.Operator__TemplateVolumeDECAY
+    .literal.Operator__TemplateVolumeATTACK
+    .literal.OPL_Render_Samples
+    .text.Chip__GenerateBlock2
+    .text.Channel__BlockTemplate
+    .text.Channel__BlockTemplate_sm2FM
+    .text.Channel__BlockTemplate_sm2AM
+    .text.Operator__TemplateVolumeOFF
+    .text.Operator__TemplateVolumeRELEASE
+    .text.Operator__TemplateVolumeSUSTAIN
+    .text.Operator__TemplateVolumeDECAY
+    .text.Operator__TemplateVolumeATTACK
+    .text.OPL_Render_Samples
+
+[sections:duke_music_cold_bss]
+entries:
+    .bss.genmidi
+    .bss.timbre_velocity
+
+[sections:duke_mixer_text]
+entries:
+    .literal.MV_MixFPMono8
+    .literal.MV_MixFPMono16
+    .literal.MV_MixFPStereo8
+    .literal.MV_MixFPStereo16
+    .literal.MV_cubic
+    .literal.MV_cubic16
+    .literal.MV_cubic8to16
+    .literal.MV_Mix
+    .literal.MV_ServiceVoc
+    .text.MV_MixFPMono8
+    .text.MV_MixFPMono16
+    .text.MV_MixFPStereo8
+    .text.MV_MixFPStereo16
+    .text.MV_cubic
+    .text.MV_cubic16
+    .text.MV_cubic8to16
+    .text.MV_Mix
+    .text.MV_ServiceVoc
+
+[scheme:duke_extram_bss]
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        duke_bss -> extern_ram
+    else:
+        duke_bss -> dram0_bss
+
+[scheme:duke_engine]
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        duke_engine_cold_bss -> extern_ram
+    duke_bss -> dram0_bss
+    duke_hot_text -> iram0_text
+
+[scheme:duke_mixer]
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        duke_mixer_cold_bss -> extern_ram
+    duke_bss -> dram0_bss
+    duke_mixer_text -> iram0_text
+
+[scheme:duke_music]
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        duke_music_cold_bss -> extern_ram
+    duke_bss -> dram0_bss
+
+[scheme:duke_opl]
+entries:
+    duke_bss -> dram0_bss
+    duke_opl_text -> iram0_text
+
+[scheme:duke_internal_bss]
+entries:
+    duke_bss -> dram0_bss
+
+[scheme:duke_internal]
+entries:
+    duke_bss -> dram0_bss
+    text -> iram0_text
+
+[mapping:duke3d]
+archive: libduke3d.a
+entries:
+    * (duke_extram_bss)
+    engine (duke_engine)
+    draw (duke_internal)
+    mvreverb (duke_internal)
+    mv_mix (duke_mixer)
+    multivoc (duke_mixer)
+    audio (duke_internal)
+    music (duke_music)
+    fixedPoint_math (noflash)
+    video (duke_internal_bss)
+    opl (duke_opl)
+    dbopl (duke_opl)
+    oplplayer (duke_internal_bss)

@@ -1,0 +1,22 @@
+--- a/Game/src/menues.c
++++ b/Game/src/menues.c
+@@ -814,7 +814,7 @@
+ 
+ int probeXduke(int x,int y,int i,int n, int32_t spriteSize)
+ {
+-    short centre;
++    short centre, oldprobey = probey;
+ 	int32 mouseSens;
+ 
+ 	static int32_t delay_counter_up = 0, delay_counter_down = 0, delay_up = 50, delay_down = 50;
+@@ -896,6 +896,10 @@
+ 
+     if(probey >= n)
+         probey = 0;
++    // Retro-ByteBoi: no items (a Y/N prompt): the menu's position stays, as cmenu() set it. Up made it -1, so
++    // that no key returned -1 as Escape does, and the save menu read ud.savegame[-1] after the overwrite prompt's No
++    if(n == 0)
++        probey = oldprobey;
+ 
+     if(centre)
+     {
