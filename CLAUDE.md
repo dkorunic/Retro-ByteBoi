@@ -27,6 +27,7 @@ tools/make_demo.sh                    # PC: regenerates demo.gif (Freedoom 1 DEM
 web/build.sh <out dir> build/retro-byteboi.bin <version>   # browser installer site (CI does this on v* tags)
 duke3d/tools/get_shareware.sh         # Duke Nukem 3D 1.3D shareware into duke3d/data/ (SHA-256 checked)
 duke3d/tools/make_demo.sh <grp>       # PC: regenerates duke3d/demo.gif (full game's GRP: DEMO1's first 20 s; Pillow, gifsicle)
+duke3d/tools/make_launcher_images.py  # redraws duke3d/launcher/*.png, the launcher's Duke tab (our own art; Pillow, DejaVu)
 duke3d/tools/smoke_test.sh            # PC, ASan/UBSan, ~9 min: title, new game, walk, fire, save, load, sound, music, power-off + resume, cut saves, other GRP's record, menu quit, 120 min soak
 idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
@@ -100,10 +101,12 @@ symbols/strings for what a change is meant to do.
   (it spun core 0 for up to a transfer; a 1-tick delay would cost up to 1 ms a frame).
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
   prboom-go, gwenesis, duke3d (ota_4; the image is 0xFF over otadata, so a whole flash starts the launcher; keep the subtypes for updates
-  written app by app); otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). Builds
+  written app by app); otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). The Duke tab's background,
+  banner and logo (`duke3d/launcher/`) are appended to the launcher's `images.c` by `tools/patch_retro_go.sh`, not
+  through retro-go's `gen_images.py` (upstream's images.c lags its `themes/default`: regenerating changes others). Builds
   (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
-  compiled out): launcher 441 KB, retro-core 686 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB), prboom-go 824 KB, gwenesis
-  977 KB, duke3d 974 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB (6-17 KB of room: launcher 6, prboom-go 7; gwenesis 46,
+  compiled out): launcher 444 KB, retro-core 686 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB), prboom-go 824 KB, gwenesis
+  977 KB, duke3d 974 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB (4-17 KB of room: launcher 4, prboom-go 7; gwenesis 46,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the

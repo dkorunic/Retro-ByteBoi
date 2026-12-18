@@ -27,6 +27,23 @@ rsync -a --delete "$ROOT/target/byteboi-2/" "$TMP/components/retro-go/targets/by
 for p in "$ROOT"/patches/*.diff; do
 	patch -s -p1 -F0 --no-backup-if-mismatch -d "$TMP" -i "$p" || { echo "patch $(basename "$p") does not apply" >&2; exit 1; }
 done
+# The Duke tab's images (duke3d/launcher, from duke3d/tools/make_launcher_images.py) added to the launcher's built-in
+# ones, in gen_images.py's format. Not gen_images.py itself: upstream's images.c lags its themes/default PNGs
+python3 - "$TMP/launcher/main/images.c" "$ROOT"/duke3d/launcher/*.png <<'EOF'
+import os, sys
+path, pngs = sys.argv[1], sys.argv[2:]
+src = open(path, newline="").read()
+head = "const binfile_t *builtin_images[] = {"
+assert src.count(head) == 1, "images.c: no builtin_images"
+defs = refs = ""
+for p in pngs:
+    data, name = open(p, "rb").read(), os.path.basename(p)
+    hexdata = "".join("\\x%02X" % c for c in data)
+    lines = '"\n"'.join(hexdata[i:i + 100] for i in range(0, len(hexdata), 100))
+    defs += 'static const binfile_t %s = {"%s", %d, {\n"%s"\n}\n};\n\n' % (name[:-4], name, len(data), lines)
+    refs += "&%s,\n" % name[:-4]
+open(path, "w", newline="").write(src.replace(head, defs + head + refs))
+EOF
 # By content (--checksum), without the times (no -t): a changed file gets the current time. Left alone: the build's
 # own files (build/, <app>/sdkconfig, rg_tool.py's partitions.csv) and duke3d/ (below); sdkconfig anchored: the
 # target's own (components/retro-go/targets/byteboi-2/sdkconfig) must be copied
@@ -34,6 +51,6 @@ rsync -rlp --checksum --delete --exclude /$MARKER --exclude build --exclude '/*/
 	--exclude /partitions.csv --exclude /duke3d "$TMP/" "$OUT/"
 touch "$OUT/$MARKER"
 # Our own app, Duke Nukem 3D (duke3d/): its sources, and chocolate_duke3D with duke3d/patches in duke3d/chocolate
-rsync -a --delete --exclude /patches --exclude /tools --exclude /data --exclude /chocolate --exclude build \
+rsync -a --delete --exclude /patches --exclude /tools --exclude /data --exclude /launcher --exclude /chocolate --exclude build \
 	--exclude sdkconfig --exclude sdkconfig.old "$ROOT/duke3d/" "$OUT/duke3d/"
 sh "$ROOT/duke3d/tools/patch_duke.sh" "$OUT/duke3d/chocolate"
