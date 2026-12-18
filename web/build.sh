@@ -1,7 +1,7 @@
 #!/bin/sh
 # Assembles the browser installer site (GitHub Pages) into <out dir>: the page, a manifest for <version>, demo.gif,
-# the firmware (the whole flash image, written at 0x0), and ESP Web Tools (built on Espressif's esptool-js) served
-# from the site itself, its npm package checked against a pinned hash.
+# duke3d.gif, the firmware (the whole flash image, written at 0x0), and ESP Web Tools (built on Espressif's
+# esptool-js) served from the site itself, its npm package checked against a pinned hash.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$1 FIRMWARE=$2 VERSION=$3
@@ -26,6 +26,7 @@ tar -xzf "$TMP/ewt.tgz" -C "$TMP"
 mkdir -p "$OUT/esp-web-tools"
 cp "$TMP"/package/dist/web/*.js "$TMP"/package/LICENSE "$OUT/esp-web-tools/"
 cp "$ROOT/web/index.html" "$ROOT/demo.gif" "$OUT/"
+cp "$ROOT/duke3d/demo.gif" "$OUT/duke3d.gif"
 cp "$FIRMWARE" "$OUT/retro-byteboi.bin"
 python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); m["version"] = sys.argv[2]; json.dump(m, open(sys.argv[3], "w"), indent=2)' \
 	"$ROOT/web/manifest.json" "$VERSION" "$OUT/manifest.json"

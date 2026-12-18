@@ -1,5 +1,5 @@
 {
-  "name": "Retro-ByteBoi (Doom, Doom II and retro-go's emulators for CircuitMess ByteBoi)",
+  "name": "Retro-ByteBoi (Doom, Duke Nukem 3D and retro-go's emulators for CircuitMess ByteBoi)",
   "version": "dev",
   "new_install_prompt_erase": true,
   "builds": [

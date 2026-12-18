@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Retro-ByteBoi: install</title>
-<meta name="description" content="Flash Retro-ByteBoi, Doom, Doom II and retro-go's emulators for the CircuitMess ByteBoi, from the browser.">
+<meta name="description" content="Flash Retro-ByteBoi, Doom, Duke Nukem 3D and retro-go's emulators for the CircuitMess ByteBoi, from the browser.">
 <!-- ESP Web Tools (built on Espressif's esptool-js), served from this site by web/build.sh -->
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <style>
@@ -31,11 +31,12 @@
 </head>
 <body>
 <main>
-  <h1>Retro-ByteBoi: Doom and retro-go on the CircuitMess ByteBoi</h1>
-  <p class="sub">Doom, Doom II and other Doom WADs on a ByteBoi 1.1, 2.0 or 2.6, with the WADs on its SD card, flashed
-    straight from your browser. Version <span id="version">…</span>.</p>
+  <h1>Retro-ByteBoi: Doom, Duke Nukem 3D and retro-go on the CircuitMess ByteBoi</h1>
+  <p class="sub">Doom, Doom II and other Doom WADs, Duke Nukem 3D and retro-go's emulators on a ByteBoi 1.1, 2.0 or 2.6,
+    with the games on its SD card, flashed straight from your browser. Version <span id="version">…</span>.</p>
 
-  <img class="demo" src="demo.gif" width="320" height="240" alt="Freedoom: Phase 2 on the ByteBoi's screen: title, screen melt, the first level with the status bar">
+  <img class="demo" src="demo.gif" width="320" height="240" alt="Freedoom: Phase 1 on the ByteBoi's 320x240 screen: the start of its first demo">
+  <img class="demo" src="duke3d.gif" width="320" height="240" alt="Duke Nukem 3D on the ByteBoi's 320x240 screen: the start of its first demo">
 
   <div class="card">
     <ol>
@@ -58,23 +59,29 @@
 
   <div class="card">
     <h2>The SD card</h2>
-    <p>FAT32, with the WAD files in <code>roms/doom/</code> (create the folders):</p>
-    <pre>roms/doom/DOOM.WAD     Doom (shareware DOOM1.WAD works too)
-roms/doom/DOOM2.WAD    Doom II
-roms/doom/...          TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)</pre>
+    <p>FAT32, with Doom's WAD files in <code>roms/doom/</code> and Duke's GRP in <code>roms/duke3d/</code>
+      (create the folders):</p>
+    <pre>roms/doom/DOOM.WAD        Doom (shareware DOOM1.WAD works too)
+roms/doom/DOOM2.WAD       Doom II
+roms/doom/...             TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)
+roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optional</pre>
     <p style="margin-bottom:0">No Doom of your own? <a href="https://freedoom.github.io/">Freedoom</a>'s
-      <code>freedoom1.wad</code> and <code>freedoom2.wad</code> are free. After flashing, retro-go's launcher lists
-      the WADs in its DOOM tab; savegames go to <code>retro-go/saves/doom/</code> on the card. The launcher's
-      emulators (NES, Game Boy, SNES, Master System, Game Gear, ColecoVision, PC Engine, Lynx, Game &amp; Watch,
-      Mega Drive) read their ROMs from <code>roms/nes</code>, <code>roms/gb</code>, ... <code>roms/md</code>.</p>
+      <code>freedoom1.wad</code> and <code>freedoom2.wad</code> are free; Duke Nukem 3D's 1.3D shareware is freely
+      distributable. After flashing, retro-go's launcher lists the games in a tab per system; Doom's savegames go
+      to <code>retro-go/saves/doom/</code>, Duke's next to the GRP. The launcher's emulators (NES, Game Boy / Color,
+      Master System, Game Gear, PC Engine, Mega Drive / Genesis) read their ROMs from <code>roms/nes</code>,
+      <code>roms/gb</code>, ... <code>roms/md</code>.</p>
   </div>
 
   <div class="card">
     <h2>Controls</h2>
     <ul>
-      <li>D-pad: move and turn. A: fire. B (hold): run; with left/right, strafe. C: use (doors, switches).</li>
-      <li>C + A: next weapon. C + B: Doom menu (new game, save, load); held, retro-go's menu.
-        C + Up: options (volume, brightness).</li>
+      <li>D-pad: move and turn. A: fire. C: use (doors, switches). C + A: next weapon.</li>
+      <li>B (hold): in Doom, run, and with left/right strafe; in Duke, strafe with left/right, jump with up,
+        crouch with down.</li>
+      <li>Duke: C + Down uses the inventory item, C + Left/Right chooses it.</li>
+      <li>C + B: game menu (new game, save, load); held, retro-go's menu. C + Up: options (volume, brightness).</li>
+      <li>In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION.</li>
     </ul>
     <p style="margin-bottom:0">After 5 minutes without input the ByteBoi powers off (switch it off and on again; C + Up, "Auto sleep" sets the time or turns it off);
       a game in progress then resumes at the next power-on, as it does after the battery runs out.</p>
@@ -86,7 +93,8 @@ roms/doom/...          TNT.WAD, PLUTONIA.WAD, PWADs (.wad or .zip)</pre>
     <p style="margin-bottom:0">To go back, back up the stock firmware with esptool before installing, as
       described in the project's README, and write that back. Source, other ways to flash and the backup steps:
       <a href="https://github.com/dkorunic/Retro-ByteBoi">github.com/dkorunic/Retro-ByteBoi</a>.
-      Built on <a href="https://github.com/ducalex/retro-go">retro-go</a> and PrBoom (GPL v2).</p>
+      Built on <a href="https://github.com/ducalex/retro-go">retro-go</a>, PrBoom and
+      <a href="https://github.com/fabiensanglard/chocolate_duke3D">Chocolate Duke3D</a> (GPL v2).</p>
   </div>
 </main>
 <script type="module">
