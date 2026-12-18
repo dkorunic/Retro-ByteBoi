@@ -1,0 +1,120 @@
+diff -ru a/Engine/src/cache.c b/Engine/src/cache.c
+--- a/Engine/src/cache.c	2026-12-18 16:15:27.630927211 +0000
++++ b/Engine/src/cache.c	2026-12-18 16:15:46.154348640 +0000
+@@ -90,6 +90,23 @@
+ 
+ void allocache (uint8_t** newhandle, int32_t newbytes, uint8_t  *newlockptr)
+ {
++	if (*newlockptr == 0)
++	{
++		reportandexit("ALLOCACHE CALLED WITH LOCK OF 0!\n");
++	}
++
++	if (!tryallocache(newhandle, newbytes, newlockptr))
++	{
++		printf("Cachesize: %d\n",cachesize);
++		printf("*Newhandle: 0x%x, Newbytes: %d, *Newlock: %d\n",(unsigned int)newhandle,newbytes,*newlockptr);
++		reportandexit("BUFFER TOO BIG TO FIT IN CACHE OR CACHE SPACE ALL LOCKED UP!\n");
++	}
++}
++
++/* Retro-ByteBoi: allocache's body, 0 (nothing changed) where it ended the game: a block bigger than the cache, or no
++   place for it between locked blocks. playanm skips an animation that way (the full game's LOGO.ANM is 1.5 MB). */
++int tryallocache (uint8_t** newhandle, int32_t newbytes, uint8_t  *newlockptr)
++{
+ 	int32_t i, z, zz, bestz=0, daval, bestval, besto=0, o1, o2, sucklen, suckz;
+ 
+ 	// Retro-ByteBoi: rounded to 16 bytes as in Ken Silverman's cache1d.c, or every block after an odd-sized one is
+@@ -97,16 +114,7 @@
+ 	newbytes = (newbytes+15)&0xfffffff0;
+ 
+ 	if ((uint32_t)newbytes > (uint32_t)cachesize)
+-	{
+-		printf("Cachesize: %d\n",cachesize);
+-		printf("*Newhandle: 0x%x, Newbytes: %d, *Newlock: %d\n",(unsigned int)newhandle,newbytes,*newlockptr);
+-		reportandexit("BUFFER TOO BIG TO FIT IN CACHE!\n");
+-	}
+-
+-	if (*newlockptr == 0)
+-	{
+-		reportandexit("ALLOCACHE CALLED WITH LOCK OF 0!\n");
+-	}
++		return 0;
+ 
+ 		/* Find best place */
+ 	bestval = 0x7fffffff; o1 = cachesize;
+@@ -133,7 +141,7 @@
+ 	/*printf("%ld %ld %ld\n",besto,newbytes,*newlockptr);*/
+ 
+ 	if (bestval == 0x7fffffff)
+-		reportandexit("CACHE SPACE ALL LOCKED UP!\n");
++		return 0;
+ 
+ 		/* Suck things out */
+ 	for(sucklen=-newbytes,suckz=bestz;sucklen<0;sucklen+=cac[suckz++].leng)
+@@ -149,7 +157,7 @@
+ 	cachecount++;
+ 
+ 		/* Add new empty block if necessary */
+-	if (sucklen <= 0) return;
++	if (sucklen <= 0) return 1;
+ 
+ 	bestz++;
+ 	if (bestz == cacnum)
+@@ -157,15 +165,16 @@
+ 		cacnum++; if (cacnum > MAXCACHEOBJECTS) reportandexit("Too many objects in cache! (cacnum > MAXCACHEOBJECTS)\n");
+ 		cac[bestz].leng = sucklen;
+ 		cac[bestz].lock = &zerochar;
+-		return;
++		return 1;
+ 	}
+ 
+-	if (*cac[bestz].lock == 0) { cac[bestz].leng += sucklen; return; }
++	if (*cac[bestz].lock == 0) { cac[bestz].leng += sucklen; return 1; }
+ 
+ 	cacnum++; if (cacnum > MAXCACHEOBJECTS) reportandexit("Too many objects in cache! (cacnum > MAXCACHEOBJECTS)\n");
+ 	for(z=cacnum-1;z>bestz;z--) cac[z] = cac[z-1];
+ 	cac[bestz].leng = sucklen;
+ 	cac[bestz].lock = &zerochar;
++	return 1;
+ }
+ 
+ void suckcache (int32_t *suckptr)
+@@ -221,7 +230,7 @@
+ 	for(i=0;i<cacnum;i++)
+ 	{
+ 		printf("%d- ",i);
+-		printf("ptr: 0x%x, ",(int8_t)*cac[i].hand);
++		printf("ptr: 0x%x, ",cac[i].hand ? (unsigned int)*cac[i].hand : 0); // Retro-ByteBoi: free blocks have none
+ 		printf("leng: %d, ",cac[i].leng);
+ 		printf("lock: %d\n",*cac[i].lock);
+ 		j += cac[i].leng;
+diff -ru a/Engine/src/cache.h b/Engine/src/cache.h
+--- a/Engine/src/cache.h	2026-12-18 16:15:27.630927211 +0000
++++ b/Engine/src/cache.h	2026-12-18 16:15:46.154348640 +0000
+@@ -19,6 +19,7 @@
+ 
+ void initcache(uint8_t* dacachestart, int32_t dacachesize);
+ void allocache (uint8_t* *newhandle, int32_t newbytes, uint8_t  *newlockptr);
++int tryallocache (uint8_t* *newhandle, int32_t newbytes, uint8_t  *newlockptr);
+ void suckcache (int32_t *suckptr);
+ void agecache(void);
+ 
+diff -ru a/Game/src/menues.c b/Game/src/menues.c
+--- a/Game/src/menues.c	2026-12-18 16:15:27.634927088 +0000
++++ b/Game/src/menues.c	2026-12-18 16:15:46.154348640 +0000
+@@ -4661,7 +4661,13 @@
+     tiles[MAXTILES-3-t].lock = 219+t;
+ 
+     if(anim == 0 || lastanimhack != (MAXTILES-3-t))
+-        allocache((uint8_t**)&anim,length+sizeof(anim_t),&tiles[MAXTILES-3-t].lock);
++        if (!tryallocache((uint8_t**)&anim,length+sizeof(anim_t),&tiles[MAXTILES-3-t].lock))
++        {   // Retro-ByteBoi: skipped when it doesn't fit the cache (the full game's LOGO.ANM, VOL41A.ANM, ...)
++            printf("playanm: %s skipped, %d bytes don't fit the cache\n", fn, length);
++            tiles[MAXTILES-3-t].lock = 1;
++            kclose(handle);
++            return;
++        }
+ 
+     animbuf = (uint8_t  *)(anim)+sizeof(anim_t);
+ 

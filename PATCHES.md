@@ -130,6 +130,9 @@ ones) on retro-go (`duke3d/main/main.c`), plus these patches to the game, applie
 - The external CON files' version prompts answer yes, the GRP's own CONs (31: they waited for a key on the serial
   port forever; patch 02 had answered the GRP's).
 
+- A cutscene too big for the art cache is skipped (33: the full game's LOGO.ANM is 1.5 MB, the cache ~1.3 MB, so
+  it ended the game at start, and VOL41A, VOL43A and VOL4E3 at the fourth episode's start and end; the shareware has
+  none). The cache's error report no longer reads a free block's missing handle (a crash in place of its message).
 Outside the patches: the music has a lock of its own, so the game's sound calls don't wait for its rendering,
 and isn't rendered while paused or silent. The game's 1.9 MB of static arrays go to PSRAM
 (`duke3d/components/duke3d/linker.lf`, `duke3d/sdkconfig.defaults`), but not the renderer's: its per-pixel and

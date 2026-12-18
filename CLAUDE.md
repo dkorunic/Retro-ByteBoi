@@ -301,7 +301,11 @@ while core 1's `MV_FPReverb` read it). Duke patch 29: `savetemp` writes nothing 
 drew nothing: a 16 KB `write` from address 0). Duke patch 30: `TestCallBack`, `stopsound` and `stopenvsound`
 under the audio lock (`MV_Kill` calls the callback after releasing it: every game-side stop lowered the counts
 unlocked, patch 21's race again). Duke patch 31: gamedef.c's three CON version prompts answer 'y' (`getch` read
-the UART forever; patch 02 had answered the GRP's). pc_platform.c walks its script with `strtok_r`: the game's console (console.c) calls `strtok`, which
+the UART forever; patch 02 had answered the GRP's). Duke patch 33: `playanm` skips an ANM that `tryallocache`
+(allocache's body, 0 where it called `reportandexit`) can't place: Atomic's LOGO.ANM (1.5 MB + 130 KB `anim_t`)
+against the device's ~1.32 MB cache (patch 09's reserve), VOL41A/VOL43A/VOL4E3 too; a crash at every full-game
+start (the shareware has no ANM: no test reached it; the PC's cache is `artsize`, it fits there). `reportandexit`
+read free blocks' NULL `hand` (the panic hid its message). pc_platform.c walks its script with `strtok_r`: the game's console (console.c) calls `strtok`, which
 moved the script's place (the soak's "script ended without \"end\"" once a typed command ran). The PC's `port_audio_lock` counts, and aborts on a release
 too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_RegisterTimbreBank` turns Duke's Apogee bank (D3DTIMBR.TMB, 256 x 13 bytes: 128 GM
   programs, then percussion by note) into the GENMIDI lump the player reads (`W_*`/`Z_*` glue in music.c);
