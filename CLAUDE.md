@@ -6,7 +6,7 @@ Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
 apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch and ColecoVision, patch 24) and
 our own `duke3d` app (Chocolate Duke3D, `duke3d/`). Our patches are Doom's and the shared target's; the emulators are
-stock but for gnuboy's SRAM save (41) and gwenesis's speed (48, 49). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
+stock but for gnuboy's SRAM save (41) and gwenesis's speed (48-51). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
 the emulators' ROM folders, BIOS files) and controls, briefly; DEVELOPMENT.md building, testing (PC, esp-emu, the
 first device test), performance and CI; PATCHES.md what each patch (Doom's and Duke's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
@@ -84,7 +84,8 @@ symbols/strings for what a change is meant to do.
 - `target/byteboi-2/sdkconfig`: the target's `SDKCONFIG_DEFAULTS` (from retro-go's byteboi-rev1), plus per app
   `target/byteboi-2/<app>.sdkconfig` (env.py's `build_app` adds it: `prboom-go.sdkconfig`, Doom's 16 KB main task).
   ESP-IDF reads them only when it creates the app's `sdkconfig`, so `tools/build.sh` deletes that when one is newer;
-  check `build/retro-go/prboom-go/sdkconfig` after changing it. PSRAM at 80 MHz (flash at 80 MHz too): the
+  check `build/retro-go/prboom-go/sdkconfig` after changing it. PSRAM at 80 MHz (flash at 80 MHz too, QIO: the image header says DIO, IDF's scheme, and our bootloader switches the
+  chip to quad; a flash chip without QIO wouldn't start the apps, a DIO image recovers it; works on a v2.6): the
   ByteBoi's external Lyontek LY68L6400 is 64 Mbit, which needs no SPI host at 80 MHz (a 32 Mbit chip would,
   and v2.0 needs both hosts: LCD on SPI2, SD on SPI3); `SPIRAM_OCCUPY_NO_HOST` makes a 32 Mbit chip abort at
   boot instead. Cache workaround on, and `CONFIG_ESP32_REV_MIN` 0 (retro-go's 1 refused a rev-0 chip at boot; rev 0's
@@ -107,7 +108,13 @@ symbols/strings for what a change is meant to do.
   (`ym_task`): core 0 logs each write at its sample index (`ym2612_log`, PSRAM) and keeps a copy of the timers, whose
   flags the CPUs read; core 1 replays the log and submits the audio; core 0 waits for it at a frame's end (the audio
   still paces the game) and before init/reset/save/load. `tools/ym2612_test.sh` checks it against the stock chip.
-  Neither measured on a device yet. With YM2612 and Z80 both off gwenesis submits no audio: nothing paces it.
+  Patch 50: VRAM (64 KB) internal, the frame surface PSRAM (the surface was allocated first and left VRAM to PSRAM).
+  Patch 51: the 68000's jump and cycle tables (245 + 61 KB, flash) packed: a 16-bit index per opcode into the ~1700
+  distinct (handler, cycles) pairs, `m68ki_tables_packed.h`, written by `tools/m68k_tables.py` (run by
+  `tools/patch_retro_go.sh`, checked against the source tables) from the `_full` ones (gwenesis's stop at 0xEFC0:
+  line F read past the table); the cycles still read after the handler (`m68k_set_irq_delay` changes `REG_IR`).
+  Measured with 48-51 and QIO (v2.6, YM2612 and Z80 on): 50-59 FPS (85-98% speed), BUSY 70-95% (~17.5 ms a frame in
+  busy scenes), frameskip still at its maximum, 49 KB internal heap free. With YM2612 and Z80 both off gwenesis submits no audio: nothing paces it.
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
   prboom-go, gwenesis, duke3d (ota_4; the image is 0xFF over otadata, so a whole flash starts the launcher; keep the subtypes for updates
   written app by app); otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). The Duke tab's background,
@@ -115,7 +122,7 @@ symbols/strings for what a change is meant to do.
   through retro-go's `gen_images.py` (upstream's images.c lags its `themes/default`: regenerating changes others). Builds
   (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
   compiled out): launcher 444 KB, retro-core 686 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB), prboom-go 824 KB, gwenesis
-  979 KB, duke3d 974 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB (4-17 KB of room: launcher 4, prboom-go 7; gwenesis 45,
+  820 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 4, prboom-go 7; gwenesis 204,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
@@ -353,7 +360,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
 
-Hardware (ByteBoi 2.x; v1.1 above; from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, DIO) with
+Hardware (ByteBoi 2.x; v1.1 above; from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, run in QIO) with
 an external Lyontek LY68L6400 PSRAM (64 Mbit, ESP32 maps 4 MB of it; CS GPIO16, CLK GPIO17), ST7789 320x240
 (portrait panel in landscape) on SPI2 (SCK 26, MOSI 33, DC 21, RST 27, no CS), backlight GPIO18 active low,
 74HC165 buttons (data GPIO4; read order UP, RIGHT, LEFT, DOWN, A, B, C, then an unused input: ByteBoi2Input's

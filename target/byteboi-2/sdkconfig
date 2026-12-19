@@ -27,7 +27,9 @@ CONFIG_ESPTOOLPY_FLASHSIZE_8MB=n
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=n
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 CONFIG_ESPTOOLPY_FLASHSIZE_DETECT=y
-CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+# Retro-ByteBoi: QIO (4 data lines, DIO's 2): flash cache misses (code, rodata) take half the time. The image header
+# says DIO (ESPTOOLPY_FLASHMODE above), our bootloader switches the chip to quad; the PSRAM already uses those lines
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 
 #
 # Compiler options

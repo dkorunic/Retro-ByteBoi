@@ -87,6 +87,14 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
   the next frame; it was about a third of each frame's time (Golden Axe ran at ~60% speed). Games still read its
   timers exactly as before (`tools/ym2612_test.sh` compares both). A PAL game's frame of sound no longer writes past
   its buffer.
+- 50: the Genesis's video memory (64 KB) is in the ESP32's internal RAM, the finished frame in PSRAM: the frame took
+  the internal RAM first and left the video memory, read at random for every line drawn, to PSRAM.
+- 51: the Genesis's 68000 finds each instruction's code and timing through a table less than half the size (a
+  16-bit number per opcode into the ~1700 distinct pairs, written by `tools/m68k_tables.py` when the tree is
+  patched, which checks it against the originals): less for the shared cache to hold. It covers every opcode now:
+  the original stopped short of line F, whose opcodes read past its end.
+
+The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
 ## Duke Nukem 3D (`duke3d/patches/`)
 

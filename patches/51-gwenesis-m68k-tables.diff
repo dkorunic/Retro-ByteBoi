@@ -1,0 +1,158 @@
+Retro-ByteBoi: gwenesis's 68000 dispatch reads packed tables: each opcode's (handler, cycles) pair is a 16-bit index
+into the ~1700 distinct pairs (m68ki_tables_packed.h, written by tools/m68k_tables.py from the _full tables when the
+tree is patched), not a 4-byte pointer (245 KB) and a byte (61 KB): 128 + ~14 KB, read at every instruction through
+the cache that serves flash code and PSRAM data (the ROM) alike. Also the whole opcode space: gwenesis's tables stop at
+0xEFC0 (they match the _full ones below it), so line F's opcodes read past the jump table; now m68k_op_1111. The
+cycles are read after the handler as before (m68k_set_irq_delay changes REG_IR inside one).
+
+--- a/gwenesis/components/gwenesis/src/cpus/M68K/m68kcpu.c
++++ b/gwenesis/components/gwenesis/src/cpus/M68K/m68kcpu.c
+@@ -12,11 +12,8 @@
+ /* ======================================================================== */
+ 
+ #ifndef BUILD_TABLES
+-  #ifndef TABLES_FULL
+-    #include "m68ki_cycles.h"
+-  #else
+-    #include "m68ki_cycles_full.h"
+-  #endif
++  /* Retro-ByteBoi: handlers and cycles packed (tools/m68k_tables.py), from the _full tables: line F too */
++  #include "m68ki_tables_packed.h"
+ #endif
+ 
+ #include "m68kconf.h"
+@@ -235,14 +232,14 @@
+     if ((REG_IR & 0xF000) != 0x2000)
+     {
+       /* Finish executing current instruction */
+-      USE_CYCLES(CYC_INSTRUCTION[REG_IR]);
++      USE_CYCLES(CYC_INSTRUCTION(REG_IR));
+ 
+       /* One instruction delay before interrupt */
+       irq_latency = 1;
+       m68ki_trace_t1() /* auto-disable (see m68kcpu.h) */
+       m68ki_use_data_space() /* auto-disable (see m68kcpu.h) */
+       REG_IR = m68ki_read_imm_16();
+-      m68ki_instruction_jump_table[REG_IR]();
++      m68ki_ops[m68ki_op_index[REG_IR]].handler();
+       m68ki_exception_if_trace() /* auto-disable (see m68kcpu.h) */
+       irq_latency = 0;
+     }
+@@ -306,11 +303,11 @@
+     /* Decode next instruction */
+     REG_IR = m68ki_read_imm_16();
+ 
+-//    printf("PC=%x IR=%x CYCLES=%d \n",m68k.pc,REG_IR,CYC_INSTRUCTION[REG_IR]);
++//    printf("PC=%x IR=%x CYCLES=%d \n",m68k.pc,REG_IR,CYC_INSTRUCTION(REG_IR));
+ 
+     /* Execute instruction */
+-    m68ki_instruction_jump_table[REG_IR]();
+-    USE_CYCLES(CYC_INSTRUCTION[REG_IR]);
++    m68ki_ops[m68ki_op_index[REG_IR]].handler();
++    USE_CYCLES(CYC_INSTRUCTION(REG_IR));
+ 
+     /* Trace m68k_exception, if necessary */
+     m68ki_exception_if_trace(); /* auto-disable (see m68kcpu.h) */
+@@ -319,7 +316,7 @@
+ 
+ int m68k_cycles(void)
+ {
+-  return CYC_INSTRUCTION[REG_IR];
++  return CYC_INSTRUCTION(REG_IR);
+ }
+ 
+ int m68k_cycles_run(void)
+--- a/gwenesis/components/gwenesis/src/cpus/M68K/m68kcpu.h
++++ b/gwenesis/components/gwenesis/src/cpus/M68K/m68kcpu.h
+@@ -213,7 +213,7 @@
+ #define CPU_RUN_MODE     m68ki_cpu.run_mode
+ #endif
+ 
+-#define CYC_INSTRUCTION   m68ki_cycles
++#define CYC_INSTRUCTION(ir) (m68ki_ops[m68ki_op_index[ir]].cycles)
+ #define CYC_EXCEPTION     m68ki_exception_cycle_table
+ #define CYC_BCC_NOTAKE_B  ( -2 * MUL)
+ #define CYC_BCC_NOTAKE_W  (  2 * MUL)
+@@ -1375,7 +1375,7 @@
+   m68ki_jump_vector(EXCEPTION_PRIVILEGE_VIOLATION);
+ 
+   /* Use up some clock cycles and undo the instruction's cycles */
+-  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_PRIVILEGE_VIOLATION] - CYC_INSTRUCTION[REG_IR]);
++  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_PRIVILEGE_VIOLATION] - CYC_INSTRUCTION(REG_IR));
+ }
+ 
+ /* Exception for A-Line instructions */
+@@ -1386,7 +1386,7 @@
+   m68ki_jump_vector(EXCEPTION_1010);
+ 
+   /* Use up some clock cycles and undo the instruction's cycles */
+-  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_1010] - CYC_INSTRUCTION[REG_IR]);
++  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_1010] - CYC_INSTRUCTION(REG_IR));
+ }
+ 
+ /* Exception for F-Line instructions */
+@@ -1397,7 +1397,7 @@
+   m68ki_jump_vector(EXCEPTION_1111);
+ 
+   /* Use up some clock cycles and undo the instruction's cycles */
+-  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_1111] - CYC_INSTRUCTION[REG_IR]);
++  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_1111] - CYC_INSTRUCTION(REG_IR));
+ }
+ 
+ /* Exception for illegal instructions */
+@@ -1413,7 +1413,7 @@
+   m68ki_jump_vector(EXCEPTION_ILLEGAL_INSTRUCTION);
+ 
+   /* Use up some clock cycles and undo the instruction's cycles */
+-  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_ILLEGAL_INSTRUCTION] - CYC_INSTRUCTION[REG_IR]);
++  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_ILLEGAL_INSTRUCTION] - CYC_INSTRUCTION(REG_IR));
+ }
+ 
+ 
+@@ -1430,7 +1430,7 @@
+   if(CPU_RUN_MODE == RUN_MODE_BERR_AERR_RESET)
+   {
+     CPU_STOPPED = STOP_LEVEL_HALT;
+-    SET_CYCLES(m68ki_cpu.cycle_end - CYC_INSTRUCTION[REG_IR]);
++    SET_CYCLES(m68ki_cpu.cycle_end - CYC_INSTRUCTION(REG_IR));
+     return;
+   }
+   CPU_RUN_MODE = RUN_MODE_BERR_AERR_RESET;
+@@ -1441,7 +1441,7 @@
+   m68ki_jump_vector(EXCEPTION_ADDRESS_ERROR);
+ 
+   /* Use up some clock cycles and undo the instruction's cycles */
+-  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_ADDRESS_ERROR] - CYC_INSTRUCTION[REG_IR]);
++  USE_CYCLES(CYC_EXCEPTION[EXCEPTION_ADDRESS_ERROR] - CYC_INSTRUCTION(REG_IR));
+ }
+ #endif
+ 
+--- a/gwenesis/components/gwenesis/src/cpus/M68K/m68kops.h
++++ b/gwenesis/components/gwenesis/src/cpus/M68K/m68kops.h
+@@ -130,13 +130,10 @@
+   m68ki_exception_1010();
+ }
+ 
+-#ifdef TABLES_FULL
+-
+ static void m68k_op_1111(void)
+ {
+   m68ki_exception_1111();
+ }
+-#endif
+ 
+ static void m68k_op_abcd_8_rr(void)
+ {
+@@ -23672,11 +23669,7 @@
+ 
+ #ifndef BUILD_TABLES
+ 
+-  #ifndef TABLES_FULL
+-    #include "m68ki_instruction_jump_table.h"
+-  #else
+-    #include "m68ki_instruction_jump_table_full.h"
+-  #endif
++  /* Retro-ByteBoi: the table is m68kcpu.c's m68ki_tables_packed.h */
+ #else
+ 
+ /* This is used to generate the opcode handler jump table */

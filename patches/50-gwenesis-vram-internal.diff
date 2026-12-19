@@ -1,0 +1,28 @@
+Retro-ByteBoi: gwenesis's VRAM (64 KB) in internal RAM and its frame (320x241, 77 KB) in PSRAM, not the other way
+round: the frame was allocated first and took the internal RAM, which left ~25 KB for VRAM (esp-emu: "CAPS not fully
+met"), so VRAM fell back to PSRAM. The VDP reads VRAM's tiles and sprites at random for every line it draws, and the
+68000's DMA writes it every frame; the frame is written in order and read by the display task, cheap from PSRAM.
+
+--- a/gwenesis/main/main.c
++++ b/gwenesis/main/main.c
+@@ -267,7 +267,10 @@
+     sn76489_enabled = rg_settings_get_number(NS_APP, SETTING_SN76489_EMULATION, 0);
+     z80_enabled = rg_settings_get_number(NS_APP, SETTING_Z80_EMULATION, 1);
+ 
+-    updates[0] = rg_surface_create(320, 241, RG_PIXEL_PAL565_BE, MEM_FAST);
++    // Retro-ByteBoi: VRAM first, internal: the VDP reads tiles and sprites from it at random; the frame is written
++    // in order and read by the display task, cheap from PSRAM (the frame first left VRAM ~25 KB: PSRAM)
++    VRAM = rg_alloc(VRAM_MAX_SIZE, MEM_FAST);
++    updates[0] = rg_surface_create(320, 241, RG_PIXEL_PAL565_BE, MEM_SLOW);
+     // updates[1] = rg_surface_create(320, 241, RG_PIXEL_PAL565_BE, MEM_FAST);
+     currentUpdate = updates[0];
+ 
+@@ -277,8 +280,6 @@
+     // updates[1]->data += 160;
+     // updates[1]->height = 240;
+ 
+-    VRAM = rg_alloc(VRAM_MAX_SIZE, MEM_FAST);
+-
+     RG_LOGI("Genesis start\n");
+ 
+     size_t rom_size;

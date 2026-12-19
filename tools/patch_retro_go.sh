@@ -27,6 +27,8 @@ rsync -a --delete "$ROOT/target/byteboi-2/" "$TMP/components/retro-go/targets/by
 for p in "$ROOT"/patches/*.diff; do
 	patch -s -p1 -F0 --no-backup-if-mismatch -d "$TMP" -i "$p" || { echo "patch $(basename "$p") does not apply" >&2; exit 1; }
 done
+# gwenesis's 68000 tables packed, the m68ki_tables_packed.h patch 51 includes (checked against the originals)
+python3 "$ROOT/tools/m68k_tables.py" "$TMP/gwenesis/components/gwenesis/src/cpus/M68K"
 # The Duke tab's images (duke3d/launcher, from duke3d/tools/make_launcher_images.py) added to the launcher's built-in
 # ones, in gen_images.py's format. Not gen_images.py itself: upstream's images.c lags its themes/default PNGs
 python3 - "$TMP/launcher/main/images.c" "$ROOT"/duke3d/launcher/*.png <<'EOF'
