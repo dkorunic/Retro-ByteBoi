@@ -44,7 +44,10 @@ Opera; "Erase device" is optional), or download `retro-byteboi.bin` from the
 esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 retro-byteboi.bin
 ```
 
-The port is `COMx` on Windows and `/dev/cu.usbserial-...` on macOS.
+The port is `COMx` on Windows and `/dev/cu.usbserial-...` on macOS. **Take the SD card out to flash** (either
+way): the card pulls GPIO2 high (v2.6's SD data line, v2.0's SD chip select), and the ESP32 enters its serial
+bootloader only with GPIO2 low, so with a card in, flashing often fails to connect ("Wrong boot mode detected") or
+breaks off.
 
 ## SD card
 

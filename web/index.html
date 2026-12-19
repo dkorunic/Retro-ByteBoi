@@ -42,6 +42,9 @@
     <ol>
       <li>For a ByteBoi <strong>1.1, 2.0 or 2.6</strong>; it doesn't run on a v1.0.</li>
       <li>Use desktop <strong>Chrome, Edge or Opera</strong> (they have Web Serial; Firefox and Safari don't).</li>
+      <li class="warn"><strong>Take the SD card out before flashing</strong> (and put it back when it's done).
+        With a card in, flashing often fails to start or stops partway: the card holds a pin (GPIO2) that the
+        ByteBoi must have low to accept new firmware.</li>
       <li>Connect the ByteBoi with a USB data cable and switch it on. If no serial port shows up, your system
         may need the driver for the ByteBoi's USB-serial chip.</li>
       <li>Press <strong>Connect</strong>, pick the ByteBoi's serial port, then <strong>Install</strong>.
@@ -51,6 +54,7 @@
   </div>
 
   <div class="install">
+    <p class="warn"><strong>SD card out?</strong> Flash without it, then put it back.</p>
     <esp-web-install-button manifest="manifest.json">
       <span slot="unsupported">Your browser can't flash devices. Open this page in desktop Chrome, Edge or Opera.</span>
       <span slot="not-allowed">Flashing needs a secure (https) page.</span>

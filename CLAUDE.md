@@ -377,7 +377,9 @@ itself is 320x240.
   Improv packets into the running firmware, waited 1.5 s, closed and reopened it before esptool-js's reset, and
   waited up to 10 s after flashing; our firmware has no Improv). Then its flow is espboards.dev's flasher's, the
   same esptool-js steps (115200 baud, classic DTR/RTS reset, compressed `writeFlash`), which was more reliable.
-  The page can't back up the stock firmware; README's esptool steps do.
+  The page can't back up the stock firmware; README's esptool steps do. The page (and README) tell users to take the
+  SD card out to flash: GPIO2 is a strapping pin (serial bootloader only with it low) and the card pulls it high
+  (v2.6's SDMMC DAT0, v2.0's SD CS); flashing with a card in failed often on a device.
 
 ## Conventions
 
