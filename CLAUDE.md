@@ -373,7 +373,11 @@ itself is 320x240.
   (`web/build.sh` refuses an image without the bootloader's 0xE9 at 0x1000, i.e. the app alone).
   `"new_install_prompt_erase": true`: without it ESP Web Tools erases the whole chip on every install (no Improv
   Serial); erasing is harmless here (saves and retro-go settings are on the SD card, no NVS use without
-  networking) but optional. The page can't back up the stock firmware; README's esptool steps do.
+  networking) but optional. `"new_install_improv_wait_time": 0`: no Improv probe (EWT opened the port, sent
+  Improv packets into the running firmware, waited 1.5 s, closed and reopened it before esptool-js's reset, and
+  waited up to 10 s after flashing; our firmware has no Improv). Then its flow is espboards.dev's flasher's, the
+  same esptool-js steps (115200 baud, classic DTR/RTS reset, compressed `writeFlash`), which was more reliable.
+  The page can't back up the stock firmware; README's esptool steps do.
 
 ## Conventions
 

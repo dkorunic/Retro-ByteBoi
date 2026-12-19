@@ -2,6 +2,7 @@
   "name": "Retro-ByteBoi (Doom, Duke Nukem 3D and retro-go's emulators for CircuitMess ByteBoi)",
   "version": "dev",
   "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
   "builds": [
     {
       "chipFamily": "ESP32",
