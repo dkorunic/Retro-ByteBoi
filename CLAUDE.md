@@ -6,7 +6,7 @@ Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
 apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch and ColecoVision, patch 24) and
 our own `duke3d` app (Chocolate Duke3D, `duke3d/`). Our patches are Doom's and the shared target's; the emulators are
-stock. WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
+stock but for gnuboy's SRAM save (41) and gwenesis's speed (48, 49). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
 the emulators' ROM folders, BIOS files) and controls, briefly; DEVELOPMENT.md building, testing (PC, esp-emu, the
 first device test), performance and CI; PATCHES.md what each patch (Doom's and Duke's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
@@ -32,6 +32,7 @@ duke3d/tools/smoke_test.sh            # PC, ASan/UBSan, ~9 min: title, new game,
 idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
 tools/emu_test.sh [secs]              # the built image in esp-emu, ~3.5 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI
+tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
 
 The smoke test covers the engine and patches, not the device side (display, buttons, SD, audio) or the emulators.
@@ -99,6 +100,14 @@ symbols/strings for what a change is meant to do.
   internal: Doom has ~23 KB of internal heap free in play (esp-emu STATS), the copy is the overlap's price. Patch 39:
   `rg_display_sync(true)` blocks on a binary semaphore the display task gives as it takes a frame off its queue
   (it spun core 0 for up to a transfer; a 1-tick delay would cost up to 1 ms a frame).
+  Genesis (gwenesis), measured on a v2.6 (`STATS`, Golden Axe): ~60% speed, ~28 ms a frame on core 0 (68000 + VDP ~14,
+  Z80 ~5, YM2612 ~9; frameskip already at retro-go's maximum, 5: drawing isn't the cost). Patch 48: the bus, VDP,
+  YM2612, Z80 glue, `m68k_run` and `ExecZ80` in IRAM (linker fragment, ~40 KB; the 68000's handlers, 220 KB, and jump
+  table, 245 KB, can't fit; IRAM ~9 KB left: watch it). Patch 49: the YM2612's samples on core 1 a frame behind
+  (`ym_task`): core 0 logs each write at its sample index (`ym2612_log`, PSRAM) and keeps a copy of the timers, whose
+  flags the CPUs read; core 1 replays the log and submits the audio; core 0 waits for it at a frame's end (the audio
+  still paces the game) and before init/reset/save/load. `tools/ym2612_test.sh` checks it against the stock chip.
+  Neither measured on a device yet. With YM2612 and Z80 both off gwenesis submits no audio: nothing paces it.
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
   prboom-go, gwenesis, duke3d (ota_4; the image is 0xFF over otadata, so a whole flash starts the launcher; keep the subtypes for updates
   written app by app); otadata in the gap below 0x10000 (NVS shrunk to 16 KB; unused without networking). The Duke tab's background,
@@ -106,7 +115,7 @@ symbols/strings for what a change is meant to do.
   through retro-go's `gen_images.py` (upstream's images.c lags its `themes/default`: regenerating changes others). Builds
   (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
   compiled out): launcher 444 KB, retro-core 686 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB), prboom-go 824 KB, gwenesis
-  977 KB, duke3d 974 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB (4-17 KB of room: launcher 4, prboom-go 7; gwenesis 46,
+  979 KB, duke3d 974 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB (4-17 KB of room: launcher 4, prboom-go 7; gwenesis 45,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the

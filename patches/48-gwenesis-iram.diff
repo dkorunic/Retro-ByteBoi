@@ -1,0 +1,33 @@
+Retro-ByteBoi: gwenesis's hot code runs from internal RAM (IRAM) through an ESP-IDF linker fragment, as Doom's patch
+04: on the ESP32 one cache per core serves both flash code and PSRAM data (the ROM), and the 68000 core's 245 KB
+jump table and its handlers (flash) already fight over it. Measured on a v2.6 before: Golden Axe at ~60% speed,
+~28 ms a frame (68000 + VDP ~14, Z80 ~5, YM2612 ~9; 16.7 is 60 Hz).
+
+--- a/gwenesis/components/gwenesis/CMakeLists.txt
++++ b/gwenesis/components/gwenesis/CMakeLists.txt
+@@ -1,5 +1,6 @@
+ set(COMPONENT_SRCDIRS "src/bus src/cpus/M68K src/cpus/Z80 src/io src/savestate src/sound src/vdp")
+ set(COMPONENT_ADD_INCLUDEDIRS ". src/bus src/cpus/M68K src/cpus/Z80 src/io src/savestate src/sound src/vdp")
+ set(COMPONENT_REQUIRES "retro-go")
++set(COMPONENT_ADD_LDFRAGMENTS "linker.lf")
+ register_component()
+ rg_setup_compile_options(-O2 -Wno-incompatible-pointer-types)
+--- /dev/null
++++ b/gwenesis/components/gwenesis/linker.lf
+@@ -0,0 +1,16 @@
++# Per-access, per-line and per-sample code in IRAM (~41 KB of the ~48 KB free). The 68000's opcode handlers (220 KB)
++# and jump table (245 KB) can't fit: only its run loop goes. The bus (every 68000/Z80 memory access), the VDP (its
++# ports and line renderer), the YM2612 and the Z80 glue go whole; the Z80 core's main loop goes, its prefixed-opcode
++# tables (CodesCB/DD/FD/ED, 45 KB) stay in flash.
++[mapping:gwenesis]
++archive: libgwenesis.a
++entries:
++    gwenesis_bus (noflash)
++    gwenesis_vdp_gfx (noflash)
++    gwenesis_vdp_mem (noflash)
++    ym2612 (noflash)
++    z80inst (noflash)
++    m68kcpu:m68k_run (noflash)
++    Z80:ExecZ80 (noflash)
++    gwenesis_io (noflash)
++    gwenesis_sn76489 (noflash)

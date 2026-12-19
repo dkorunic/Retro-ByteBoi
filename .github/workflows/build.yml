@@ -22,6 +22,7 @@ jobs:
           submodules: true
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib # -m32, as the ESP32
       - run: tools/smoke_test.sh
+      - run: tools/ym2612_test.sh
       - run: duke3d/tools/get_shareware.sh && duke3d/tools/smoke_test.sh
 
   firmware:

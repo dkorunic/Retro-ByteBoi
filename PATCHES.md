@@ -81,6 +81,12 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
 - 47: loading a game from the menu during a title demo crashed when the demo is viewed from player 2 (Freedoom 2's
   second, a co-op recording): the game kept the demo's view of a player the save doesn't have (upstream's; the smoke
   test's soak found it).
+- 48: the Genesis emulator's busiest code (memory bus, video chip, FM sound chip, the CPUs' main loops) runs from the
+  ESP32's internal RAM rather than through the cache it shares with the game's ROM.
+- 49: the Genesis's FM sound chip (YM2612) is emulated on the second core, a frame behind, while the first emulates
+  the next frame; it was about a third of each frame's time (Golden Axe ran at ~60% speed). Games still read its
+  timers exactly as before (`tools/ym2612_test.sh` compares both). A PAL game's frame of sound no longer writes past
+  its buffer.
 
 ## Duke Nukem 3D (`duke3d/patches/`)
 

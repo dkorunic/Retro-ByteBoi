@@ -1,0 +1,381 @@
+Retro-ByteBoi: gwenesis makes the YM2612's samples on core 1, a frame behind: core 0 logs each register write with
+its sample index and keeps its own copy of the timers (and the address latch: the CPUs read the timer flags as they
+run), core 1 replays the log through YM2612Update and submits the audio. Core 0 waits at a frame's end for core 1 to
+be done with the frame before (the audio still paces the emulation) and before init, reset, save and load states
+(the chip's state is core 1's while it runs). The YM2612 was ~9 of a frame's ~28 ms on core 0 (Golden Axe on a v2.6,
+STATS with it on and off). A PAL frame's 1061 samples no longer overrun the 889-sample buffer (upstream's).
+
+--- a/gwenesis/main/main.c
++++ b/gwenesis/main/main.c
+@@ -1,6 +1,8 @@
+ #include <rg_system.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <freertos/FreeRTOS.h>
++#include <freertos/semphr.h>
+ 
+ #include <gwenesis.h>
+ 
+@@ -33,6 +35,48 @@
+ static const char *SETTING_YFM_EMULATION = "yfm_enable";
+ static const char *SETTING_Z80_EMULATION = "z80_enable";
+ static const char *SETTING_SN76489_EMULATION = "sn_enable";
++
++// Retro-ByteBoi: the YM2612's samples are made on core 1 (ym_task), from the frame's register writes, while core 0
++// emulates the next frame; the YM2612 was about a third of a frame's time on core 0. Core 1 submits the audio, and
++// core 0 waits at a frame's end for core 1 to finish the frame before: the audio still paces the emulation.
++static uint32_t *ym_logs[2];
++static struct { const uint32_t *log; int count, length; bool submit; } ym_job;
++static SemaphoreHandle_t ym_ready, ym_idle;
++static volatile bool ym_parked; // retro-go is taking the output down (RG_EVENT_SHUTDOWN)
++
++static void ym_task(void *arg)
++{
++    while (1)
++    {
++        xSemaphoreTake(ym_ready, portMAX_DELAY);
++        ym2612_synth_frame(ym_job.log, ym_job.count, ym_job.length, gwenesis_ym2612_buffer, AUDIO_BUFFER_LENGTH);
++        if (ym_job.submit && !ym_parked)
++            rg_audio_submit((void *)gwenesis_ym2612_buffer, AUDIO_BUFFER_LENGTH >> 1);
++        xSemaphoreGive(ym_idle);
++    }
++}
++
++// Core 1 is done: the chip's state is core 0's (init, reset, save and load states)
++static void ym_wait(void)
++{
++    xSemaphoreTake(ym_idle, portMAX_DELAY);
++    xSemaphoreGive(ym_idle);
++}
++
++static void ym_end_frame(bool submit)
++{
++    xSemaphoreTake(ym_idle, portMAX_DELAY); // core 1 is done with the frame before, and its log
++    if (ym2612_log_dropped)
++        RG_LOGW("YM2612: %d writes dropped\n", ym2612_log_dropped);
++    ym2612_log_dropped = 0;
++    ym_job.log = ym2612_log;
++    ym_job.count = ym2612_log_count;
++    ym_job.length = ym2612_index;
++    ym_job.submit = submit;
++    ym2612_log = ym2612_log == ym_logs[0] ? ym_logs[1] : ym_logs[0];
++    ym2612_log_count = 0;
++    xSemaphoreGive(ym_ready);
++}
+ // --- MAIN
+ 
+ typedef struct {
+@@ -151,6 +195,7 @@
+ 
+ static bool save_state_handler(const char *filename)
+ {
++    ym_wait();
+     if ((savestate_fp = fopen(filename, "wb")))
+     {
+         savestate_errors = 0;
+@@ -163,6 +208,7 @@
+ 
+ static bool load_state_handler(const char *filename)
+ {
++    ym_wait();
+     if ((savestate_fp = fopen(filename, "rb")))
+     {
+         savestate_errors = 0;
+@@ -177,6 +223,7 @@
+ 
+ static bool reset_handler(bool hard)
+ {
++    ym_wait();
+     reset_emulation();
+     return true;
+ }
+@@ -187,6 +234,12 @@
+     {
+         rg_display_submit(currentUpdate, 0);
+     }
++    else if (event == RG_EVENT_SHUTDOWN)
++    {
++        ym_parked = true; // retro-go's submit isn't safe against its output's teardown (as Duke's audio task)
++        if (xSemaphoreTake(ym_idle, pdMS_TO_TICKS(100))) // a frame in progress ends; the next skips the submit
++            xSemaphoreGive(ym_idle);
++    }
+ }
+ 
+ static void options_handler(rg_gui_option_t *dest)
+@@ -241,6 +294,15 @@
+         RG_PANIC("ROM load failed!");
+     }
+ 
++    ym_logs[0] = rg_alloc(YM2612_LOG_MAX * sizeof(uint32_t), MEM_SLOW);
++    ym_logs[1] = rg_alloc(YM2612_LOG_MAX * sizeof(uint32_t), MEM_SLOW);
++    ym2612_log = ym_logs[0];
++    ym_ready = xSemaphoreCreateBinary();
++    ym_idle = xSemaphoreCreateBinary();
++    RG_ASSERT(ym_ready && ym_idle, "Out of memory");
++    xSemaphoreGive(ym_idle);
++    RG_ASSERT(rg_task_create("gw_ym2612", &ym_task, NULL, 3 * 1024, RG_TASK_PRIORITY_2, 1), "Out of memory");
++
+     RG_LOGI("load_cartridge(%p, %d)\n", rom_data, rom_size);
+     load_cartridge(rom_data, rom_size);
+     // free(rom_data); // load_cartridge takes ownership
+@@ -398,10 +460,8 @@
+ 
+         rg_system_tick(rg_system_timer() - startTime);
+ 
+-        if (yfm_enabled || z80_enabled) {
+-            // TODO: Mix in gwenesis_sn76489_buffer
+-            rg_audio_submit((void *)gwenesis_ym2612_buffer, AUDIO_BUFFER_LENGTH >> 1);
+-        }
++        // TODO: Mix in gwenesis_sn76489_buffer
++        ym_end_frame(yfm_enabled || z80_enabled);
+ 
+         if (skipFrames == 0)
+         {
+--- a/gwenesis/components/gwenesis/src/sound/ym2612.c
++++ b/gwenesis/components/gwenesis/src/sound/ym2612.c
+@@ -1957,6 +1957,78 @@
+ }
+ 
+ /* initialize ym2612 emulator */
++/* Retro-ByteBoi: the synthesis (YM2612Update) runs on core 1 a frame behind, replaying the frame's register writes at
++   their sample index (ym2612_log, ym2612_synth_frame). The CPUs read the timer flags as they run, so core 0 keeps its
++   own copy of the timers and the address latch, advanced as YM2612Update advances the chip's: timer A per sample,
++   timer B by each update's length, at the same points (every access's ym2612_run). The chip's own timer B is updated
++   in other chunks there (only at writes) and may differ: its flags are never read, and a save takes core 0's. */
++uint32_t *ym2612_log;
++int ym2612_log_count, ym2612_log_dropped;
++
++static struct
++{
++  UINT16 address;
++  UINT8  status;
++  UINT32 mode;
++  INT32  TA, TAL, TAC, TB, TBL, TBC;
++} timers;
++
++static void timers_from_chip(void)
++{
++  timers.address = ym2612.OPN.ST.address;
++  timers.status = ym2612.OPN.ST.status;
++  timers.mode = ym2612.OPN.ST.mode;
++  timers.TA = ym2612.OPN.ST.TA;
++  timers.TAL = ym2612.OPN.ST.TAL;
++  timers.TAC = ym2612.OPN.ST.TAC;
++  timers.TB = ym2612.OPN.ST.TB;
++  timers.TBL = ym2612.OPN.ST.TBL;
++  timers.TBC = ym2612.OPN.ST.TBC;
++}
++
++static void timers_to_chip(void)
++{
++  ym2612.OPN.ST.address = timers.address;
++  ym2612.OPN.ST.status = timers.status;
++  ym2612.OPN.ST.mode = timers.mode;
++  ym2612.OPN.ST.TA = timers.TA;
++  ym2612.OPN.ST.TAL = timers.TAL;
++  ym2612.OPN.ST.TAC = timers.TAC;
++  ym2612.OPN.ST.TB = timers.TB;
++  ym2612.OPN.ST.TBL = timers.TBL;
++  ym2612.OPN.ST.TBC = timers.TBC;
++}
++
++/* INTERNAL_TIMER_A for each of the update's samples, then INTERNAL_TIMER_B(length) */
++static void timers_run(int length)
++{
++  if (timers.mode & 0x01)
++  {
++    for (int i = 0; i < length; i++)
++    {
++      if (--timers.TAC <= 0)
++      {
++        if (timers.mode & 0x04)
++          timers.status |= 0x01;
++        timers.TAC = timers.TAL;
++      }
++    }
++  }
++  if (timers.mode & 0x02)
++  {
++    timers.TBC -= length;
++    if (timers.TBC <= 0)
++    {
++      if (timers.mode & 0x08)
++        timers.status |= 0x02;
++      if (timers.TBL)
++        timers.TBC += timers.TBL;
++      else
++        timers.TBC = timers.TBL;
++    }
++  }
++}
++
+ void YM2612Init(void) {
+   static unsigned init_table_done = 0;
+ 
+@@ -1965,6 +2037,7 @@
+     init_tables();
+     init_table_done = 1;
+   }
++  timers_from_chip();
+ }
+ 
+ /* reset OPN registers */
+@@ -2009,6 +2082,7 @@
+     OPNWriteReg(i      ,0);
+     OPNWriteReg(i|0x100,0);
+   }
++  timers_from_chip();
+ }
+ 
+ /* YM2612 execution */
+@@ -2148,16 +2222,17 @@
+   INTERNAL_TIMER_B(length);
+ }
+ 
++/* core 0: the sample index and the timers (the chip's divisor is AUDIO_FREQ_DIVISOR, YM2612Config) */
+ void ym2612_run( int target) {
+ 
+   if ( ym2612_clock >= target) {
+     return;
+   }
+   int ym2612_prev_index = ym2612_index;
+-  ym2612_index += (target-ym2612_clock) / ym2612.divisor;
++  ym2612_index += (target-ym2612_clock) / AUDIO_FREQ_DIVISOR;
+   if (ym2612_index > ym2612_prev_index) {
+-    YM2612Update(gwenesis_ym2612_buffer + ym2612_prev_index, ym2612_index-ym2612_prev_index);
+-    ym2612_clock = ym2612_index*ym2612.divisor;
++    timers_run(ym2612_index-ym2612_prev_index);
++    ym2612_clock = ym2612_index*AUDIO_FREQ_DIVISOR;
+ 
+   } else {
+     ym2612_index = ym2612_prev_index;
+@@ -2168,6 +2243,7 @@
+ /* n = number  */
+ /* a = address */
+ /* v = value   */
++/* core 0: logged for core 1, timer registers applied to core 0's copy too */
+ void YM2612Write(unsigned int a, unsigned int v,  int target)
+ {
+   ym_log(__FUNCTION__," %06x : %02x",a,v);
+@@ -2178,6 +2254,51 @@
+ 
+   v &= 0xff;  /* adjust to 8 bit bus */
+ 
++  if (ym2612_log_count < YM2612_LOG_MAX)
++    ym2612_log[ym2612_log_count++] = ((uint32_t)ym2612_index << 16) | (a << 8) | v;
++  else
++    ym2612_log_dropped++;
++
++  switch( a )
++  {
++    case 0:  /* address port 0 */
++      timers.address = v;
++      break;
++
++    case 2:  /* address port 1 */
++      timers.address = v | 0x100;
++      break;
++
++    default:  /* data port: OPNWriteMode's and set_timers' timer part */
++      switch( timers.address )
++      {
++        case 0x24:
++          timers.TA = (timers.TA & 0x03)|(((int)v)<<2);
++          timers.TAL = 1024 - timers.TA;
++          break;
++        case 0x25:
++          timers.TA = (timers.TA & 0x3fc)|(v&3);
++          timers.TAL = 1024 - timers.TA;
++          break;
++        case 0x26:
++          timers.TB = v;
++          timers.TBL = (256 - v) << 4;
++          break;
++        case 0x27:
++          if ((v&1) && !(timers.mode&1))
++            timers.TAC = timers.TAL;
++          if ((v&2) && !(timers.mode&2))
++            timers.TBC = timers.TBL;
++          timers.status &= (~v >> 4);
++          timers.mode = v;
++          break;
++      }
++  }
++}
++
++/* core 1: the chip's write, as YM2612Write was */
++static void synth_write(unsigned int a, unsigned int v)
++{
+   switch( a )
+   {
+     case 0:  /* address port 0 */
+@@ -2220,13 +2341,37 @@
+   }
+ }
+ 
++/* core 1: a frame's samples, the frame's writes applied at their sample index; never past capacity (a PAL frame's
++   1061 samples overran the 889-sample buffer) */
++void ym2612_synth_frame(const uint32_t *log, int count, int length, int16_t *buffer, int capacity)
++{
++  int index = 0;
++  if (length > capacity)
++    length = capacity;
++  for (int i = 0; i < count; i++)
++  {
++    int at = log[i] >> 16;
++    if (at > length)
++      at = length;
++    if (at > index)
++    {
++      YM2612Update(buffer + index, at - index);
++      index = at;
++    }
++    synth_write((log[i] >> 8) & 3, log[i] & 0xff);
++  }
++  if (length > index)
++    YM2612Update(buffer + index, length - index);
++}
++
++/* core 0 */
+ unsigned int YM2612Read(int target)
+ {
+   // //Sync
+   if (GWENESIS_AUDIO_ACCURATE == 1)
+     ym2612_run(target);
+-  ym_log(__FUNCTION__, "%02x",ym2612.OPN.ST.status & 0xff);
+-  return ym2612.OPN.ST.status & 0xff;
++  ym_log(__FUNCTION__, "%02x",timers.status & 0xff);
++  return timers.status & 0xff;
+ }
+ 
+ 
+@@ -2333,6 +2478,7 @@
+ 
+ void gwenesis_ym2612_save_state() {
+   SaveState* state;
++  timers_to_chip();
+   state = saveGwenesisStateOpenForWrite("ym2612");
+   saveGwenesisStateSetBuffer(state, "ym2612", &ym2612, sizeof(ym2612));
+   saveGwenesisStateSet(state, "m2", m2);
+@@ -2354,4 +2500,5 @@
+   saveGwenesisStateGetBuffer(state, "out_fm", out_fm, sizeof(out_fm));
+   bitmask = saveGwenesisStateGet(state, "bitmask");
+   saveGwenesisStateGetBuffer(state, "OPNREGS", OPNREGS, sizeof(OPNREGS));
++  timers_from_chip();
+ }
+--- a/gwenesis/components/gwenesis/src/sound/ym2612.h
++++ b/gwenesis/components/gwenesis/src/sound/ym2612.h
+@@ -28,6 +28,13 @@
+ extern void ym2612_run(int target);
+ extern unsigned int YM2612Read(int target);
+ 
++/* Retro-ByteBoi: the frame's register writes (sample index << 16 | port << 8 | value), replayed on core 1 by
++   ym2612_synth_frame; the chip's state is core 1's while it runs, init/reset/save/load wait for it (main.c) */
++#define YM2612_LOG_MAX 16384
++extern uint32_t *ym2612_log;
++extern int ym2612_log_count, ym2612_log_dropped;
++extern void ym2612_synth_frame(const uint32_t *log, int count, int length, int16_t *buffer, int capacity);
++
+ #if 0
+ extern int YM2612LoadContext(unsigned char *state);
+ extern int YM2612SaveContext(unsigned char *state);
