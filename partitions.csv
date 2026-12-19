@@ -5,13 +5,14 @@
 # written app by app (not the whole image) leaves otadata pointing at one. tools/build.sh builds the app rows and places each
 # at its offset. WADs, ROMs, GRPs and saves live on the SD card. Sizes: the apps' builds rounded up to 64 KB (app
 # partitions are aligned), the flash is full: launcher 450 KB, retro-core 701 KB (without SNES, Lynx, Game & Watch,
-# patch 24; 675 KB without PC Engine too), prboom-go 843 KB, gwenesis 841 KB (patch 51; its 1 MB kept: ~200 KB free), duke3d 997 KB, which got the one 64 KB left over.
+# patch 24; 675 KB without PC Engine too), prboom-go 851 KB (patch 52; 64 KB more
+# from gwenesis's room), gwenesis 847 KB (patch 51: was 1 MB; ~130 KB free), duke3d 997 KB, which got the one 64 KB left over.
 # Name,    Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x4000,
 otadata,    data, ota,     0xd000,   0x2000,
 phy_init,   data, phy,     0xf000,   0x1000,
 launcher,   app,  ota_0,   0x10000,  0x70000,
 retro-core, app,  ota_1,   0x80000,  0xb0000,
-prboom-go,  app,  ota_2,   0x130000, 0xd0000,
-gwenesis,   app,  ota_3,   0x200000, 0x100000,
+prboom-go,  app,  ota_2,   0x130000, 0xe0000,
+gwenesis,   app,  ota_3,   0x210000, 0xf0000,
 duke3d,     app,  ota_4,   0x300000, 0x100000,
