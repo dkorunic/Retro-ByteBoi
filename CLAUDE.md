@@ -157,7 +157,9 @@ symbols/strings for what a change is meant to do.
   counts + 1694. retro-go's 11 dB with its 1100 mV default reference was ~±400 mV off uncalibrated, so patches
   11/22 had turned battery handling off there and on a v1.1; the library's fits replace that. v2.6's battery reference switch (GPIO32;
   v2.0's GPIO32 is SD MOSI) is driven low in `RG_CUSTOM_PLATFORM_INIT` (target config.h). `power_off()` mirrors ByteBoi-Library `shutdown()`
-  (backlight/amp held off, no wake source, RTC domains off) then `rg_system_sleep()`; `RG_CUSTOM_PLATFORM_INIT`
+  (backlight/amp held off, no wake source, RTC domains off: each `esp_sleep_pd_config` ON then OFF, as patch 38's and
+  Duke's: IDF 5 counts a domain's users and a lone OFF took it to -1, an `assert` that rebooted instead of powering off,
+  a device log after 5 minutes' auto-sleep; esp-emu and the PC tests never power off) then `rg_system_sleep()`; `RG_CUSTOM_PLATFORM_INIT`
   releases the holds in every app (the next boot may be the launcher's; patch 21). `rg_system_sleep` waits at most
   1 s for the keys' release (patch 21; restart and halt still wait forever: a key held at a reset starts recovery
   mode, `RG_RECOVERY_BTN` is any key). Resume: `store_resume()` saves with `G_SaveGameNow(99)` (patch 10: `G_SaveGame` waits for a tic that

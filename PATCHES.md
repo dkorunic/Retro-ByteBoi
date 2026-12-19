@@ -15,7 +15,8 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
   tables, the status bar's ammo colour reading past `maxammo` with the fist or chainsaw.
 - 10-12: auto-sleep, the battery warning and shutdown, resume (an immediate save, `G_SaveGameNow`, and a record
   of the WADs; the next boot loads it with `-loadgame`), and the statistics line in the log with a meaningful
-  `BUSY`.
+  `BUSY`. The power-off switches the ByteBoi off (with ESP-IDF 5 it crashed and restarted instead; 38 and Duke's
+  likewise).
 - 13-15: from a review of the device code: the SDMMC lines' internal pull-ups (v2.6's SD data line has no
   external one), a save whose final write to the card failed no longer counts as saved, and the wait for the
   next tic sleeps (with the target's 1 kHz FreeRTOS tick) and is counted as waiting in `BUSY`.
