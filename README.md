@@ -6,8 +6,8 @@ not 1.0), centred on Doom. One image holds:
 - **Doom** (PrBoom 2.5.0, retro-go's `prboom-go`): Doom, Doom II, Freedoom and Boom/MBF PWADs, with sound effects
   and OPL music.
 - **Duke Nukem 3D** ([Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D)): shareware or full game.
-- **retro-go's launcher and emulators**: NES, Game Boy / Color, Master System, Game Gear, PC Engine
-  (`retro-core`) and Mega Drive / Genesis (`gwenesis`). SNES, Lynx, Game & Watch and ColecoVision are left out:
+- **retro-go's launcher and emulators**: NES, Game Boy / Color, Master System, Game Gear
+  (`retro-core`) and Mega Drive / Genesis (`gwenesis`). SNES, Lynx, Game & Watch, PC Engine and ColecoVision are left out:
   no room in the 4 MB flash.
 
 Games, ROMs and saves live on the SD card. In every app:
@@ -87,7 +87,6 @@ bindings are ignored). A power-off while a level loads waits up to 15 s, then go
 | `roms/sms`   | Master System, SG-1000  | `.sms .sg .zip`           |
 | `roms/gg`    | Game Gear               | `.gg .zip`                |
 | `roms/md`    | Mega Drive / Genesis    | `.md .gen .bin .zip`      |
-| `roms/pce`   | PC Engine               | `.pce .zip`               |
 
 A `.zip` holds exactly one ROM. Optional BIOS files go in `retro-go/bios/` (`gb_bios.bin`, `gbc_bios.bin`;
 `fds_bios.bin` is needed for `.fds`). Saves and save states go to `retro-go/saves/<system>/`, cover art to

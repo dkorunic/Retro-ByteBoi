@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi,
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
-apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch and ColecoVision, patch 24) and
+apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch, PC Engine and ColecoVision, patch 24) and
 our own `duke3d` app (Chocolate Duke3D, `duke3d/`). Our patches are Doom's and the shared target's; the emulators are
 stock but for gnuboy's SRAM save (41) and gwenesis's speed (48-51). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
 the emulators' ROM folders, BIOS files) and controls, briefly; DEVELOPMENT.md building, testing (PC, esp-emu, the
@@ -113,6 +113,12 @@ symbols/strings for what a change is meant to do.
   distinct (handler, cycles) pairs, `m68ki_tables_packed.h`, written by `tools/m68k_tables.py` (run by
   `tools/patch_retro_go.sh`, checked against the source tables) from the `_full` ones (gwenesis's stop at 0xEFC0:
   line F read past the table); the cycles still read after the handler (`m68k_set_irq_delay` changes `REG_IR`).
+  Patch 52: retro-go's unzip inflates with the bundled miniz (`libs/miniz`, inflate only), not the ESP32 ROM's
+  `tinfl_decompress`: ROM code lacks `CONFIG_SPIRAM_CACHE_WORKAROUND`'s fix, and on a rev 1 chip (v1.1) its inflate into
+  PSRAM gave the same wrong bytes at every load (Golden Axe, Gley Lancer zips: their checksum screens, red; the loose
+  `.gen` was right; esp-emu's chip is a v3.0, which hasn't the bug: no emulator shows it). The unpacked file's CRC-32
+  is checked too. Any ROM routine (`esp32.rom.ld`'s PROVIDEs: `nm` shows an address under 0x40070000) writing or reading
+  PSRAM is suspect; `rg_crc32` still uses ROM `crc32_le` (reads only; the launcher's cover-art CRCs).
   Measured with 48-51 and QIO (v2.6, YM2612 and Z80 on): 50-59 FPS (85-98% speed), BUSY 70-95% (~17.5 ms a frame in
   busy scenes), frameskip still at its maximum, 49 KB internal heap free. With YM2612 and Z80 both off gwenesis submits no audio: nothing paces it.
 - Apps (`partitions.csv`, 4 MB): launcher ota_0 (what the bootloader starts with otadata blank), retro-core,
@@ -121,8 +127,8 @@ symbols/strings for what a change is meant to do.
   banner and logo (`duke3d/launcher/`) are appended to the launcher's `images.c` by `tools/patch_retro_go.sh`, not
   through retro-go's `gen_images.py` (upstream's images.c lags its `themes/default`: regenerating changes others). Builds
   (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
-  compiled out): launcher 444 KB, retro-core 686 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB), prboom-go 824 KB, gwenesis
-  820 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 4, prboom-go 7; gwenesis 204,
+  compiled out): launcher 444 KB, retro-core 644 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB, PC Engine 49 KB; ~60 KB of room now), prboom-go 831 KB, gwenesis
+  827 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 4, prboom-go 1 (patch 52's inflate; anything bigger fails the build); gwenesis 197,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
@@ -151,7 +157,7 @@ symbols/strings for what a change is meant to do.
   duke3d): key-change idle for `NS_GLOBAL` "AutoSleep" (the launcher's/emulators' options), dim, 1% for 10 s, 0% at
   `rg_system_init`'s end, then `byteboi_power_off` (Doom's `power_off` without the resume). No emulator state is saved;
   gnuboy writes its cartridge SRAM on `RG_EVENT_SHUTDOWN` when dirty (patch 41; before, only at MENU or its autosave
-  timer, off by default); nes, sms, pce and gwenesis keep no save RAM here. Doom and Duke set
+  timer, off by default); nes, sms and gwenesis keep no save RAM here. Doom and Duke set
   `byteboi_app_power_tick` (target config.h), which `rg_system_tick` calls until the shutdown starts (patch 40):
   their own `power_tick` then runs in retro-go's menus and Doom's WAD picker too (their game loops block there;
   patch 38's tick leaves own-power apps alone). Doom's power-off from a menu saves as from `I_StartTic` (the menu

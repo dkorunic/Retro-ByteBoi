@@ -1,0 +1,58 @@
+Retro-ByteBoi: retro-go's unzip inflates with the bundled miniz (libs/miniz, now built: inflate only), not the
+ESP32 ROM's tinfl_decompress. Code in the mask ROM isn't built with the PSRAM cache workaround the rest of the firmware
+has (CONFIG_SPIRAM_CACHE_WORKAROUND, -mfix-esp32-psram-cache-issue), and an inflate writes its output to PSRAM and
+reads it back for every back-reference: on a rev 1 chip (v1.1) a zipped Golden Axe unpacked to the same wrong bytes at
+every load (the game's checksum screen, red), the loose .gen was right; esp-emu's ESP32 is a v3.0, without the bug.
+Every zip loader goes through it (gwenesis, retro-core's Game Boy, prboom-go's .zip WADs). The unpacked file's
+CRC-32 is checked against the zip's now: a bad inflate or a damaged file was taken without a word.
+
+--- a/components/retro-go/CMakeLists.txt
++++ b/components/retro-go/CMakeLists.txt
+@@ -1,4 +1,5 @@
+-set(COMPONENT_SRCDIRS ". drivers/audio fonts libs/netplay libs/lodepng")
++# Retro-ByteBoi: libs/miniz for rg_storage.c's unzip, not the ESP32 ROM's inflate (rg_storage.c says why)
++set(COMPONENT_SRCDIRS ". drivers/audio fonts libs/netplay libs/lodepng libs/miniz")
+ set(COMPONENT_ADD_INCLUDEDIRS ". libs/netplay libs/lodepng")
+ if((IDF_VERSION_MAJOR EQUAL 5) AND (IDF_VERSION_MINOR GREATER 2)) # esp-idf 5.3+
+     set(COMPONENT_REQUIRES "spi_flash fatfs app_update json nvs_flash esp_adc esp_timer esp_psram esp_wifi esp_http_client esp_driver_ledc driver")
+@@ -16,6 +17,7 @@
+ component_compile_options(
+     -DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
+     -DLODEPNG_NO_COMPILE_ERROR_TEXT
++    -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ZLIB_APIS
+     -Os
+     -Wno-unused-function
+ )
+--- a/components/retro-go/rg_storage.c
++++ b/components/retro-go/rg_storage.c
+@@ -541,11 +541,10 @@
+  */
+ #if RG_ZIP_SUPPORT
+ 
+-#if defined(ESP_PLATFORM) && ESP_IDF_VERSION_MAJOR < 5
+-#include <rom/miniz.h>
+-#else
+-#include <miniz.h>
+-#endif
++// Retro-ByteBoi: the bundled miniz (libs/miniz), not the ESP32 ROM's: ROM code lacks the PSRAM cache workaround
++// (-mfix-esp32-psram-cache-issue), and on a rev 1 chip its inflate into a PSRAM buffer corrupted the output (a
++// device's Golden Axe zip: the same wrong bytes at every load, no error)
++#include "libs/miniz/miniz.h"
+ 
+ #define ZIP_MAGIC 0x04034b50
+ typedef struct __attribute__((packed))
+@@ -659,6 +658,14 @@
+         goto _fail;
+     }
+ 
++    // Retro-ByteBoi: the zip's CRC-32 when the whole file was unpacked (a bad inflate or file was taken silently)
++    if (output_buffer_pos == header.uncompressed_size
++        && mz_crc32(MZ_CRC32_INIT, output_buffer, output_buffer_pos) != header.checksum)
++    {
++        RG_LOGE("CRC-32 mismatch: %s", zip_path);
++        goto _fail;
++    }
++
+     free(read_buffer);
+     free(decomp);
+     fclose(fp);

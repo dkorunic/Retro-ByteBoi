@@ -1,11 +1,12 @@
-Retro-ByteBoi: retro-core without SNES (snes9x), Atari Lynx (handy), Game & Watch (gw-emulator) and ColecoVision:
-the 4 MB flash had no room for Duke Nukem 3D next to the launcher, retro-core, Doom and Mega Drive. The three
-emulators were 310 KB of retro-core; ColecoVision is smsplus's, which stays for Master System and Game Gear, and only
-loses its launcher tab. retro-core's main/ compiled every file of its directory: its sources are listed now.
+Retro-ByteBoi: retro-core without SNES (snes9x), Atari Lynx (handy), Game & Watch (gw-emulator), PC Engine (pce-go)
+and ColecoVision: the 4 MB flash had no room for Duke Nukem 3D next to the launcher, retro-core, Doom and Mega Drive.
+The three emulators were 310 KB of retro-core; PC Engine went later, by request. ColecoVision is smsplus's, which
+stays for Master System and Game Gear, and only loses its launcher tab. retro-core's main/ compiled every file of its
+directory: its sources are listed now.
 
 --- a/launcher/main/applications.c
 +++ b/launcher/main/applications.c
-@@ -690,18 +690,14 @@
+@@ -690,18 +690,13 @@
  void applications_init(void)
  {
      application("Nintendo Entertainment System", "nes", "nes fc fds nsf zip", "retro-core", 16);
@@ -19,7 +20,7 @@ loses its launcher tab. retro-core's main/ compiled every file of its directory:
      application("Sega Game Gear", "gg", "gg zip", "retro-core", 0);
      application("Sega Mega Drive", "md", "md gen bin zip", "gwenesis", 0);
 -    application("Coleco ColecoVision", "col", "col rom zip", "retro-core", 0);
-     application("NEC PC Engine", "pce", "pce zip", "retro-core", 0);
+-    application("NEC PC Engine", "pce", "pce zip", "retro-core", 0);
 -    application("Atari Lynx", "lnx", "lnx zip", "retro-core", 64);
      // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);
      // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
@@ -29,7 +30,7 @@ loses its launcher tab. retro-core's main/ compiled every file of its directory:
 @@ -1,5 +1,5 @@
  cmake_minimum_required(VERSION 3.5)
 -set(COMPONENTS "main retro-go nofrendo gnuboy pce-go gw-emulator handy smsplus snes9x")
-+set(COMPONENTS "main retro-go nofrendo gnuboy pce-go smsplus")
++set(COMPONENTS "main retro-go nofrendo gnuboy smsplus")
  set(RG_ENABLE_NETWORKING 0)
  include(../base.cmake)
  project(retro-core)
@@ -37,13 +38,19 @@ loses its launcher tab. retro-core's main/ compiled every file of its directory:
 +++ b/retro-core/main/CMakeLists.txt
 @@ -1,4 +1,4 @@
 -set(COMPONENT_SRCDIRS ".")
-+set(COMPONENT_SRCS main.c main_gbc.c main_launcher.c main_nes.c main_pce.c main_sms.c)
++set(COMPONENT_SRCS main.c main_gbc.c main_launcher.c main_nes.c main_sms.c)
  set(COMPONENT_ADD_INCLUDEDIRS ".")
  register_component()
  rg_setup_compile_options(-O2 -Wno-error=format)
 --- a/retro-core/main/main.c
 +++ b/retro-core/main/main.c
-@@ -17,16 +17,6 @@
+@@ -11,22 +11,10 @@
+         gbc_main();
+     else if (strcmp(app->configNs, "nes") == 0)
+         nes_main();
+-    else if (strcmp(app->configNs, "pce") == 0)
+-        pce_main();
+     else if (strcmp(app->configNs, "sms") == 0)
          sms_main();
      else if (strcmp(app->configNs, "gg") == 0)
          sms_main();

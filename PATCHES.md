@@ -35,7 +35,8 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
 - 22: no battery warning or shutdown in Doom on a v1.1, whose battery reading was an estimate (until 32).
 - 23: the `duke3d` app in `rg_tool.py`'s app table, and its launcher tab (its images, `duke3d/launcher/`, our own
   art, are added to the launcher's by `tools/patch_retro_go.sh`).
-- 24: retro-core without SNES, Atari Lynx, Game & Watch and ColecoVision, to make room for Duke Nukem 3D.
+- 24: retro-core without SNES, Atari Lynx, Game & Watch and ColecoVision, to make room for Duke Nukem 3D, and without
+  PC Engine.
 - 25: the display's SPI mode as a target setting (`RG_SCREEN_SPI_MODE`): the ByteBoi's ST7789, without a CS
   line, runs in mode 3, as in ByteBoi-Library.
 - 26: Doom's tic clock in 64 bits: it overflowed 10 minutes after power-on, then every ~20 minutes, jumping back
@@ -93,6 +94,10 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
   16-bit number per opcode into the ~1700 distinct pairs, written by `tools/m68k_tables.py` when the tree is
   patched, which checks it against the originals): less for the shared cache to hold. It covers every opcode now:
   the original stopped short of line F, whose opcodes read past its end.
+- 52: zipped games unpack correctly on the ByteBoi's ESP32 (rev 1): the unzip used the inflate built into the chip's
+  ROM, which lacks the fix for that chip's PSRAM bug, and some zips (Golden Axe, Gley Lancer) came out wrong, the
+  same bytes every time: the games' own checksum check stopped them at a red screen. retro-go's bundled copy is
+  used now, and the unpacked file is checked against the zip's CRC-32 (a damaged file is refused, not run).
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
