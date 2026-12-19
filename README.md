@@ -88,6 +88,22 @@ bindings are ignored). A power-off while a level loads waits up to 15 s, then go
 | `roms/gg`    | Game Gear               | `.gg .zip`                |
 | `roms/md`    | Mega Drive / Genesis    | `.md .gen .bin .zip`      |
 
+What to expect on the 320x240 screen and the mono speaker:
+
+| System               | Picture                                                  | Sound                                     | Speed |
+|----------------------|----------------------------------------------------------|-------------------------------------------|-------|
+| NES / Famicom        | 256x240, 25 of 54 colours; full height                   | 2A03: 2 pulse, triangle, noise, samples   | full (expected) |
+| Game Boy             | 160x144, 4 shades; scaled ~1.67x                         | 2 pulse, wave, noise                      | full (expected) |
+| Game Boy Color       | 160x144, 56 of 32768 colours; scaled ~1.67x              | as Game Boy                               | full (expected) |
+| Master System        | 256x192, 32 of 64 colours; scaled 1.25x, fills the screen | SN76489: 3 square, noise                 | full (expected) |
+| Game Gear            | 160x144, 32 of 4096 colours; scaled ~1.67x               | as Master System (stereo played as mono)  | full (expected) |
+| Mega Drive / Genesis | 320x224, 61 of 512 colours; 1:1, thin borders top and bottom | YM2612 FM (6 voices) and SN76489 PSG | 85-98% (measured), frames skipped |
+
+The Mega Drive is the best looking and sounding, and the only one that doesn't keep up: most games play close to
+full speed, but motion is less smooth (frames are skipped) and busy scenes slow down a little. The others are
+lighter (retro-go targets the ESP32 for them) but weren't measured on a ByteBoi. All sound goes through the ESP32's
+8-bit DAC: expect a small speaker's, a little noisy.
+
 A `.zip` holds exactly one ROM. Optional BIOS files go in `retro-go/bios/` (`gb_bios.bin`, `gbc_bios.bin`;
 `fds_bios.bin` is needed for `.fds`). Saves and save states go to `retro-go/saves/<system>/`, cover art to
 `romart/<system>/`. More in [retro-go's README](https://github.com/ducalex/retro-go#readme).
