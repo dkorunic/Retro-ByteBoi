@@ -49,6 +49,14 @@ way): the card pulls GPIO2 high (v2.6's SD data line, v2.0's SD chip select), an
 bootloader only with GPIO2 low, so with a card in, flashing often fails to connect ("Wrong boot mode detected") or
 breaks off.
 
+### The more-games image
+
+`retro-byteboi-more.bin` (releases, and the browser installer's second button) is another whole image for the
+same flash, instead of the one above: retro-go's launcher with native game ports in place of the emulators and
+Duke Nukem 3D. Today it holds the launcher and Doom; OpenTyrian, Celeste, Wolfenstein 3D and Cave Story are being
+ported (Doom stays if they leave room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
+SD card works with both images, and switching back is flashing the other one.
+
 ## SD card
 
 FAT32:

@@ -16,7 +16,7 @@ first device test), performance and CI; PATCHES.md what each patch (Doom's and D
 ```shell
 git submodule update --init
 . ~/esp/esp-idf/export.sh             # ESP-IDF v5.4.1 builds it; retro-go supports 4.4-5.3 officially
-tools/build.sh                        # -> build/retro-byteboi.bin (whole flash image, write at 0x0)
+tools/build.sh                        # -> build/retro-byteboi.bin, build/retro-byteboi-more.bin (whole flash images, write at 0x0)
 esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 build/retro-byteboi.bin
 idf.py -C build/retro-go/prboom-go -p /dev/ttyUSB0 monitor
 tools/get_freedoom.sh                 # Freedoom 0.13.0 into wads/ (SHA-256 checked); the PC tools need it
@@ -24,14 +24,14 @@ tools/smoke_test.sh                   # PC, ASan/UBSan, ~13 min: attract, play/s
 tools/smoke_test.sh <iwad> <demo>     # demo mode only: -playdemo that lump to its end (vanilla: exact tic count)
 tools/soak_forever.sh [<log dir>]     # both smoke tests on new seeds until one fails (Duke serial, DOOM_WORKERS=4 Doom loops); build/soak/summary
 tools/make_demo.sh                    # PC: regenerates demo.gif (Freedoom 1 DEMO1, -playdemo; Pillow, gifsicle)
-web/build.sh <out dir> build/retro-byteboi.bin <version>   # browser installer site (CI does this on v* tags)
+web/build.sh <out dir> build/retro-byteboi.bin build/retro-byteboi-more.bin <version>   # browser installer site (CI does this on v* tags)
 duke3d/tools/get_shareware.sh         # Duke Nukem 3D 1.3D shareware into duke3d/data/ (SHA-256 checked)
 duke3d/tools/make_demo.sh <grp>       # PC: regenerates duke3d/demo.gif (full game's GRP: DEMO1's first 20 s; Pillow, gifsicle)
 duke3d/tools/make_launcher_images.py  # redraws duke3d/launcher/*.png, the launcher's Duke tab (our own art; Pillow, DejaVu)
 duke3d/tools/smoke_test.sh            # PC, ASan/UBSan, ~9 min: title, new game, walk, fire, save, load, sound, music, power-off + resume, cut saves, other GRP's record, menu quit, 120 min soak
 idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
-tools/emu_test.sh [secs]              # the built image in esp-emu, ~3.5 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI
+tools/emu_test.sh [secs]              # the built images in esp-emu, ~5.5 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Doom v2.0
 tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
 
@@ -131,7 +131,13 @@ symbols/strings for what a change is meant to do.
   827 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 68 (64 KB from gwenesis for the more-games image's tabs:
   one launcher binary for both images), prboom-go 65 (patch 52's inflate left it 1 KB: it took 64 KB from gwenesis, now
   at 0x220000; retro-core's size can't shrink, it's 4 KB over 0xA0000); gwenesis 70,
-  duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
+  duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others.
+  The more-games image (`partitions-more.csv`, `build/retro-byteboi-more.bin`; design in
+  `docs/superpowers/specs/2026-12-20-more-games-image-design.md`): launcher, then in priority order OpenTyrian,
+  Celeste, Wolf3D, Cave Story (ports to come), Doom last only if it fits. The same launcher and prboom-go binaries
+  (an app runs from any partition; the launcher hides tabs whose partition is missing). OTA subtypes must run from
+  ota_0 without a gap (IDF's bootloader picks `ota[seq % count]`, `esp_ota_set_boot_partition` refuses a subtype
+  >= the count: esp-emu's more-doom run booted the launcher with Doom at ota_5): a new app takes the next one. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
   in-memory values: rewriting them needs `rg_settings_delete` first, or nothing is marked changed). Doom's
@@ -380,8 +386,8 @@ itself is 320x240.
 
 - `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib` for `-m32`), firmware job
   (`tools/build.sh` in a digest-pinned `espressif/idf:v5.4.1` container, which lacks `rsync`/`patch` until
-  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin`, the whole image
-  at 0x0, also for updates) and a GitHub Pages job. Actions are pinned to commit SHAs
+  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin` and
+  `retro-byteboi-more.bin`, whole images at 0x0, also for updates) and a GitHub Pages job. Actions are pinned to commit SHAs
   (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
   Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
 - `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0
