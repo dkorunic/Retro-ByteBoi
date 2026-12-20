@@ -28,7 +28,9 @@ PROJECT_VER="$VERSION" python3 rg_tool.py --target byteboi-2 --no-networking bui
 (cd prboom-go && idf.py bootloader >/dev/null) # rg_tool builds the apps only
 for pair in $IMAGES; do
 	table=${pair%%:*} image=${pair#*:}
-	python3 "$IDF_PATH/components/partition_table/gen_esp32part.py" -q "$ROOT/$table" "$B/${image%.bin}.partitions.bin"
+	# --flash-size: neither this nor merge_bin otherwise checks that the table ends within the 4 MB flash
+	python3 "$IDF_PATH/components/partition_table/gen_esp32part.py" -q --flash-size 4MB "$ROOT/$table" \
+		"$B/${image%.bin}.partitions.bin" || { echo "$table doesn't fit the 4 MB flash" >&2; exit 1; }
 	# "offset file" per app; esptool doesn't check that an app fits its partition, so check here
 	PARTS=$(awk -F' *, *' '$2 == "app" { print $1, $4, $5 }' "$ROOT/$table" | while read -r app offset size; do
 		bin=$app/build/$app.bin
