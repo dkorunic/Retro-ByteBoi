@@ -4,12 +4,21 @@
 # sessions on Tyrian 2.1 (tools/get_data.sh), on a virtual clock whose time() starts at 2000-01-01 (runs repeat).
 #   title        the title menu shown, its music mixed
 #   held-across  A held from the title into the next menu selects once (a tap and a hold end on the same screen)
+#   play         a new game (full game, episode 1, normal), the first level: moving, firing, the sidekicks, its menu
+#   save-load    saved to slot 1 from the Game Menu, loaded back from the title: the same Game Menu
+#   cut-bak      a power cut between a save's renames (only tyrian.sav.bak): the save loads (patch 02)
+#   cut-tmp      a cut while writing (a partial tyrian.sav.tmp beside tyrian.sav): the save loads, the .tmp unread
+#   soak         SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
+#                time, printed: SOAK_SEED=<n> repeats a run); a session the game's own Quit ends runs again for the
+#                time left
 # UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/../build"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 VARIANT=asan
+SOAK_MINUTES=${SOAK_MINUTES:-120}
+SOAK_SEED=${SOAK_SEED:-$(date +%s)}
 [ -z "$UNSIGNED_CHAR" ] || VARIANT=asan-uchar
 [ -f "$ROOT/data/tyrian1.lvl" ] || { echo "no opentyrian/data: opentyrian/tools/get_data.sh" >&2; exit 1; }
 sh "$ROOT/tools/patch_opentyrian.sh" "$B/opentyrian-src"
@@ -48,4 +57,52 @@ run "300 90:A state:held end"
 [ "$(field tapped screen)" != $TITLE_SCREEN ] || fail "A on the title selected nothing"
 [ "$(field held screen)" = "$(field tapped screen)" ] || fail "A held selected again (screen $(field held screen), tapped $(field tapped screen))"
 echo "ok   held-across: one selection"
+
+# Menus: title A (Start New Game), A (1 Player Full Game), A (Episode 1), A (Normal): the Game Menu
+NEW_GAME="300 2:A 90 2:A 90 2:A 90 2:A 150"
+# Game Menu: DOWN x4 is Play Next Level, A the map's first place (the level); its menu: MENU, DOWN x4 Return to Game
+run "$NEW_GAME 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300 state:level
+	60:UP+A 60:LEFT+A 60:RIGHT+A+B 30:DOWN+B 2:C 60 state:played
+	2:MENU 60 state:paused 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 60 120:LEFT+A state:resumed end"
+[ "$(field level screen)" != "$(field played screen)" ] || fail "play: the screen didn't change"
+[ "$(field paused screen)" != "$(field resumed screen)" ] || fail "play: its menu didn't close"
+level_audio=$(field level audio) played_audio=$(field played audio)
+[ "${played_audio%%/*}" -gt "${level_audio%%/*}" ] || fail "play: no sound while playing"
+echo "ok   play: the first level, its menu"
+
+# Game Menu: DOWN x3 Options, A, DOWN Save, A, A slot 1, C (Return) saves under the name shown (none)
+SAVE="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:DOWN 15 2:A 90 2:A 90 2:C 90"
+# Title: DOWN Load Game, A, A slot 1: the Game Menu as saved
+LOAD="300 2:DOWN 15 2:A 90 2:A 150"
+SAVES="$RUN/save/opentyrian"
+run "$NEW_GAME state:menu $SAVE state:saved end"
+[ -f "$SAVES/tyrian.sav" ] || fail "save-load: no tyrian.sav"
+leftovers=$(ls "$SAVES" | grep -E '\.(tmp|bak)$' || true)
+[ -z "$leftovers" ] || fail "save-load: left $leftovers"
+run "$LOAD state:loaded end"
+[ "$(field loaded screen)" = "$(field menu screen)" ] || fail "save-load: loaded $(field loaded screen), saved at $(field menu screen)"
+echo "ok   save-load: slot 1"
+
+cp "$SAVES/tyrian.sav" "$RUN/tyrian.sav.good"
+mv "$SAVES/tyrian.sav" "$SAVES/tyrian.sav.bak"
+run "$LOAD state:loaded-bak end"
+[ "$(field loaded-bak screen)" = "$(field menu screen)" ] || fail "cut-bak: the save after a cut between renames didn't load"
+cmp -s "$SAVES/tyrian.sav" "$RUN/tyrian.sav.good" || fail "cut-bak: tyrian.sav not put back"
+echo "ok   cut-bak: put back and loaded"
+
+head -c 700 "$RUN/tyrian.sav.good" >"$SAVES/tyrian.sav.tmp"
+run "$LOAD state:loaded-tmp end"
+[ "$(field loaded-tmp screen)" = "$(field menu screen)" ] || fail "cut-tmp: the save beside a partial .tmp didn't load"
+echo "ok   cut-tmp: the partial .tmp left unread"
+
+# The soak: random buttons from the title, menus included; the game's Quit ends a session early: go on for the rest
+echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"
+left=$((SOAK_MINUTES * 60 * 30)) seed=$SOAK_SEED
+while [ $left -gt 0 ]; do
+	before=$(grep -c '^STATE' "$LOG" || true)
+	run "random:$left:$seed state:soak end" $((SOAK_MINUTES * 60 + 600))
+	clock=$(awk '$1 == "STATE" { c = $NF } END { sub("clock=", "", c); print c }' "$LOG")
+	left=$((left - clock * 30 / 1000 - 1)) seed=$((seed + 1))
+done
+echo "ok   soak"
 echo "smoke test passed"

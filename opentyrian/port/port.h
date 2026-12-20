@@ -34,6 +34,13 @@ const char *port_save_dir(void);
 // Called once a game frame, where the game's state is whole: a due power-off saves and goes from here
 void port_game_loop(void);
 
+// saves.c, files that survive a power cut (patch 02, file.c's userFileOpen and fileClose): written to <name>.tmp
+// (create), put in place whole (commit: closes it; false if anything failed, the old file then left as it was);
+// recover before reading <name>.
+FILE *port_save_create(const char *name);
+bool port_save_commit(FILE *f, const char *name);
+void port_save_recover(const char *name);
+
 // Provided by port/ for the platform: after blocking for a while (its own menus), so the game doesn't catch up on
 // the time it missed
 void port_skip_time(void);
