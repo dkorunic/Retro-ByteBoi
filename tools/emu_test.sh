@@ -8,8 +8,8 @@
 #   duke3d         v2.0 (eFuse revision 1), SD on SPI: the shareware's title and music
 # and the more-games image (build/retro-byteboi-more.bin):
 #   more-launcher  v2.6, SDMMC, a card last used with the main image (boot.json naming duke3d, absent here): the
-#                  launcher must come up and stay up, without Duke's tab
-#   more-doom      v2.0, SPI: Doom from its partition there (ota_1)
+#                  launcher must come up and stay up, with Tyrian's tab, without Duke's
+#   more-doom      v2.0, SPI: Doom from its partition there (ota_2)
 # A run fails on a panic, a reboot, an ESP-IDF or retro-go error, a missing milestone, less than MIN_STACK bytes of
 # the main task's stack left or less than MIN_TASK_STACK of another task's (retro-go's STATS line: STACK, TASKS). Not covered: timing (no cache or SPI timing is emulated, so
 # frame rates mean nothing), the display, the buttons and the DAC (not emulated: no part for them yet).
@@ -120,10 +120,10 @@ prep launcher "$IMAGE" - - "" ""
 prep doom "$IMAGE" 2 2 doom "$ROOT/wads/freedoom1.wad"
 prep duke3d "$IMAGE" 4 1 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
 prep more-launcher "$MORE_IMAGE" - 2 duke3d "$ROOT/duke3d/data/DUKE3D.GRP" # a main image's card, Duke last
-prep more-doom "$MORE_IMAGE" 1 1 doom "$ROOT/wads/freedoom1.wad"
-run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added"
+prep more-doom "$MORE_IMAGE" 2 1 doom "$ROOT/wads/freedoom1.wad"
+run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added"
 run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
 run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
-run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "!Tab 'duke3d' added" '!Switching to app'
+run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "!Tab 'duke3d' added" '!Switching to app'
 run more-doom "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'IWAD found' 'G_DoPlayDemo'
 [ $FAILED = 0 ] && echo "emulator test passed" || { echo "emulator test FAILED" >&2; exit 1; }

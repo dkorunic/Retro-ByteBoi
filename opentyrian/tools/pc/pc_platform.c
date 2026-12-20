@@ -57,8 +57,6 @@ int64_t port_time_us(void)
     return clock_us;
 }
 void port_sleep_us(int us) { advance(us > 0 ? us : 0); }
-const char *port_data_dir(void) { return data_dir; }
-const char *port_save_dir(void) { return save_dir; }
 void port_audio_start(int sample_rate)
 {
     audio_rate = sample_rate;

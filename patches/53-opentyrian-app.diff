@@ -1,0 +1,24 @@
+Retro-ByteBoi: OpenTyrian (our opentyrian app, which tools/patch_retro_go.sh adds to the tree) in rg_tool.py's app
+table, so "rg_tool.py build opentyrian" builds it, and as a launcher tab: Tyrian 2.1's data in roms/tyrian, its
+tyrian.exe the tab's one entry. The tab's images are added to launcher/main/images.c by tools/patch_retro_go.sh.
+
+--- a/rg_tool.py
++++ b/rg_tool.py
+@@ -25,6 +25,7 @@
+   'gwenesis':     [0, 16, 1048576],
+   'fmsx':         [0, 16, 589824],
+   'duke3d':       [0, 16, 1048576],
++  'opentyrian':   [0, 16, 1048576],
+ }
+ # PROJECT_APPS = {}
+ # for t in glob.glob("*/CMakeLists.txt"):
+--- a/launcher/main/applications.c
++++ b/launcher/main/applications.c
+@@ -701,6 +701,7 @@
+     // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
+     application("DOOM", "doom", "wad zip", "prboom-go", 0);
+     application("Duke Nukem 3D", "duke3d", "grp", "duke3d", 0);
++    application("Tyrian", "tyrian", "exe", "opentyrian", 0);
+     application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+ 
+     // Special app to bootstrap native esp32 binaries from the SD card

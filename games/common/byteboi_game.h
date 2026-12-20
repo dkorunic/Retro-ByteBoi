@@ -1,0 +1,39 @@
+// A native game port as a retro-go app on the ByteBoi (the more-games image's games): the platform under the port's
+// own layer (its port/port.h), from Duke's main.c (duke3d/main/main.c, which keeps its own copy): an 8-bit indexed
+// frame sent by the display task while the next one renders, retro-go's buttons with its menus on a held MENU and on
+// OPTION, sound pulled by a task of its own on core 1, and Doom's power management (auto-sleep, battery, power-off).
+// The app's main.c fills a byteboi_game_t and calls byteboi_game_run from app_main; the port provides the two
+// functions at the end. tools/patch_retro_go.sh puts this directory in the retro-go tree as components/byteboi_game.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct
+{
+    const char *name;       // for messages: "OpenTyrian"
+    const char *data_dir;   // the game's data on the SD card, made if missing: RG_BASE_PATH_ROMS "/tyrian"
+    const char *data_check; // a file in data_dir the game can't start without: tells the player instead
+    int width, height;      // the frame, 8-bit indexed: port_framebuffer()
+    int (*main)(int argc, char **argv); // runs the game (from app_main, the main task); returning quits to the launcher
+    void (*shutdown)(void); // retro-go is switching off or leaving (RG_EVENT_SHUTDOWN): settings to keep; may be NULL
+} byteboi_game_t;
+
+void byteboi_game_run(const byteboi_game_t *game); // doesn't return
+
+// What the platform provides, under these names (the ports' port.h declare them alike: a port's main.c includes both)
+uint8_t *port_framebuffer(void); // width x height, no padding
+void port_present(void);
+void port_set_palette(const uint8_t *rgb); // 256 colours, R, G, B each 0-255
+uint32_t port_buttons(void);               // RG_KEY_*; retro-go's menus open (and block) in here
+int64_t port_time_us(void);
+void port_sleep_us(int us);
+void port_game_loop(void); // once a game frame: a due power-off goes from here
+void port_audio_start(int sample_rate);
+void port_audio_stop(void);
+void port_audio_lock(void); // recursive
+void port_audio_unlock(void);
+
+// What the port provides: its mixer (interleaved stereo, called under port_audio_lock from the sound task), and
+// what it does after the game was held up a while (retro-go's menus) so it doesn't catch up on the time missed
+void port_audio_mix(int16_t *stereo, int frames);
+void port_skip_time(void);

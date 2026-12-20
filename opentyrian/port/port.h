@@ -1,4 +1,4 @@
-// What the platform glue in port/ needs from the platform under it: games/common (retro-go) on the ByteBoi,
+// What the platform glue in port/ needs from the platform under it: games/common (byteboi_game.h) on the ByteBoi,
 // tools/pc/pc_platform.c on a PC (the smoke test). OpenTyrian's own SDL use is served by port/SDL.h and port/sdl.c.
 #pragma once
 #include <stdbool.h>
@@ -27,9 +27,6 @@ uint32_t port_buttons(void);
 // A monotonic clock
 int64_t port_time_us(void);
 void port_sleep_us(int us);
-// Where Tyrian's data files are, and where its configuration and saves go
-const char *port_data_dir(void);
-const char *port_save_dir(void);
 
 // Called once a game frame, where the game's state is whole: a due power-off saves and goes from here
 void port_game_loop(void);
