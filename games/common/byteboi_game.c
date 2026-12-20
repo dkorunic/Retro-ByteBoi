@@ -26,7 +26,7 @@ static const byteboi_game_t *game;
 static rg_surface_t *frame, *shown;
 static SemaphoreHandle_t audio_mutex;
 static volatile bool audio_on, audio_parked; // parked: retro-go is taking the output down (RG_EVENT_SHUTDOWN)
-static rg_task_t *audio_task_handle;
+static rg_task_t *audio_task_handle; // its stack: 4 KB, OpenTyrian's mixer and synth left 0.8 KB of 3 (esp-emu)
 static volatile int audio_repeat = 1;
 
 // Power management, Doom's (prboom-go's main.c, patches 11, 18, 20-22): auto-sleep after some minutes without input
@@ -188,6 +188,8 @@ static int64_t last_tick; // rg_system_tick's last call: port_present, port_slee
 void port_present(void)
 {
     int64_t now = rg_system_timer();
+    if (!last_tick)
+        RG_LOGI("First frame\n");
     rg_display_sync(true); // the previous frame has gone out: shown is free
     memcpy(shown->data, frame->data, game->width * game->height);
     memcpy(shown->palette, frame->palette, 256 * sizeof(*frame->palette));
@@ -306,8 +308,9 @@ void port_audio_start(int sample_rate)
 {
     audio_repeat = sample_rate >= DAC_MIN_RATE ? 1 : (DAC_MIN_RATE + sample_rate - 1) / sample_rate;
     rg_audio_set_sample_rate(sample_rate * audio_repeat);
+    RG_LOGI("Audio: %d Hz, out at %d\n", sample_rate, sample_rate * audio_repeat);
     if (!audio_task_handle)
-        audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 3 * 1024, RG_TASK_PRIORITY_2, 1);
+        audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 4 * 1024, RG_TASK_PRIORITY_2, 1);
     RG_ASSERT(audio_task_handle, "Out of memory");
     audio_on = true;
 }
@@ -412,11 +415,13 @@ void byteboi_game_run(const byteboi_game_t *g)
     snprintf(path, sizeof(path), "%s/%s", game->data_dir, game->data_check);
     if (access(path, F_OK) != 0)
     {
+        RG_LOGW("No game data: %s missing\n", path);
         char message[256];
         snprintf(message, sizeof(message), "No game data: copy its files\nto %s\non the SD card.", game->data_dir);
         rg_gui_alert(game->name, message);
         rg_system_exit();
     }
+    RG_LOGI("Game data found: %s\n", path);
     // Here, not in a task of its own: app_main mustn't return (retro-go's monitor reads the main task's stack)
     static char *argv[] = {NULL, NULL};
     argv[0] = (char *)game->name;
