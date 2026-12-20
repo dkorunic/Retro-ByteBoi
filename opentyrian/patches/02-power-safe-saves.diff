@@ -1,0 +1,62 @@
+Retro-ByteBoi: the user files (opentyrian.cfg, tyrian.cfg, tyrian.sav: all through userFileOpen) survive a power
+cut: written to <name>.tmp and put in place whole by fileClose (port_save_create, port_save_commit: Duke's and
+Doom's scheme), a cut's .bak put back before every read (port_save_recover). fopen's "w" truncated the only copy.
+
+--- a/src/file.h
++++ b/src/file.h
+@@ -31,6 +31,7 @@
+ 	FILE *f;
+ 	int errnum;
+ 	bool error;  // Indicates that an operation failed and no further operations (except close) will be performed.
++	char *commitPath;  // Retro-ByteBoi: a user file being written, put in place by fileClose (port_save_commit)
+ } File;
+ 
+ bool findDataFiles(void);
+--- a/src/file.c
++++ b/src/file.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "file.h"
++#include "port.h"  // Retro-ByteBoi: port_save_*
+ 
+ #include "opentyr.h"
+ 
+@@ -255,6 +256,18 @@
+ 	char *path = malloc(pathSize);
+ 	snprintf(path, pathSize, "%s/%s", userDirPath, filename);
+ 
++	// Retro-ByteBoi: written whole or not at all (a power cut), read after putting back a cut's .bak (port/saves.c)
++	if (strchr(mode, 'w') != NULL)
++	{
++		errno = 0;
++		FILE *f = port_save_create(path);
++		File file = { f, errno, f == NULL, f != NULL ? path : NULL };
++		if (f == NULL)
++			free(path);
++		return file;
++	}
++	port_save_recover(path);
++
+ 	File file = fileOpen(path, mode);
+ 
+ 	free(path);
+@@ -389,7 +402,17 @@
+ 		return;
+ 
+ 	errno = 0;  // fclose might not set errno
+-	int result = fclose(file->f);
++	int result;
++	if (file->commitPath != NULL)  // Retro-ByteBoi: userFileOpen's written file into place
++	{
++		result = port_save_commit(file->f, file->commitPath) ? 0 : EOF;
++		free(file->commitPath);
++		file->commitPath = NULL;
++	}
++	else
++	{
++		result = fclose(file->f);
++	}
+ 	file->f = NULL;
+ 	if (result == 0)
+ 		return;

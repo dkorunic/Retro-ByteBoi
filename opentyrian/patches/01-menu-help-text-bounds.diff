@@ -1,0 +1,14 @@
+Retro-ByteBoi: JE_drawMainMenuHelpText copied 67 bytes from rows of 66 (mainMenuHelp[][66], 65 characters and
+the NUL): one past each row, past the array at the last (ASan, entering the Game Menu). The buffer is a row now.
+
+--- a/src/game_menu.c
++++ b/src/game_menu.c
+@@ -2320,7 +2320,7 @@
+ 
+ void JE_drawMainMenuHelpText(void)
+ {
+-	char tempStr[67];
++	char tempStr[sizeof(*mainMenuHelp)];  // a row: the copies below read one
+ 	JE_byte temp;
+ 
+ 	temp = curSel[curMenu] - 2;

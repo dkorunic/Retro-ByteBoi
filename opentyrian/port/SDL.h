@@ -25,7 +25,10 @@ typedef enum { SDL_FALSE = 0, SDL_TRUE = 1 } SDL_bool;
 #define SDL_VERSION_ATLEAST(x, y, z) 1
 #define SDL_PRINTF_FORMAT_STRING
 #define SDL_PRINTF_VARARG_FUNC(n) __attribute__((format(printf, n, n + 1)))
-#define SDL_SwapLE16(x) ((Uint16)(x)) // both targets are little-endian
+#define SDL_LIL_ENDIAN 1234
+#define SDL_BIG_ENDIAN 4321
+#define SDL_BYTEORDER SDL_LIL_ENDIAN // both targets, the ESP32 and the PC
+#define SDL_SwapLE16(x) ((Uint16)(x))
 #define SDL_SwapLE32(x) ((Uint32)(x))
 #define SDL_SwapBE16(x) __builtin_bswap16(x)
 #define SDL_SwapBE32(x) __builtin_bswap32(x)
