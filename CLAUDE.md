@@ -128,8 +128,9 @@ symbols/strings for what a change is meant to do.
   through retro-go's `gen_images.py` (upstream's images.c lags its `themes/default`: regenerating changes others). Builds
   (release, always: `target/byteboi-2/env.py` wraps rg_tool's `build_app`; info-level logs, `RG_LOGD`/`RG_LOGV`
   compiled out): launcher 444 KB, retro-core 644 KB (patch 24: SNES, Lynx and Game & Watch were 310 KB, PC Engine 49 KB; ~60 KB of room now), prboom-go 831 KB, gwenesis
-  827 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 4, prboom-go 65 (patch 52's inflate left it 1 KB: it took 64 KB from gwenesis, now at 0x210000; retro-core's
-  boundary can't move, it's 4 KB over 0xA0000); gwenesis 133,
+  827 KB (979 before patch 51), duke3d 975 KB (retro-core's IRAM: ~3 KB left): the flash is full, each partition its app rounded up to 64 KB when it was made (4-17 KB of room, but gwenesis since patch 51: launcher 68 (64 KB from gwenesis for the more-games image's tabs:
+  one launcher binary for both images), prboom-go 65 (patch 52's inflate left it 1 KB: it took 64 KB from gwenesis, now
+  at 0x220000; retro-core's size can't shrink, it's 4 KB over 0xA0000); gwenesis 70,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others. retro-go switches apps through otadata and keeps booting the last one
   started, with its file (`retro-go/config/boot.json`), unless the launcher's "Startup" is "Launcher": then games
   start with `RG_BOOT_ONCE`, and `rg_system_init` makes the launcher the next boot (it deletes boot.json, not the
