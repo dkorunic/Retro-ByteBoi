@@ -1,0 +1,16 @@
+Retro-ByteBoi: adlib_getsample keeps three blocks of BLOCKBUF_SIZE 32-bit samples on its stack, 6 KB at upstream's
+512: on the ByteBoi it runs in the sound task (games/common, 3 KB), which overflowed it (esp-emu: a corrupt task
+list, a panic in the scheduler). A block is only how many samples go through each step at once (the state advances
+per sample, the output is the same at any size): 128, 1.5 KB. The static vibrato and tremolo blocks shrink alike.
+
+--- a/src/opl.c
++++ b/src/opl.c
+@@ -91,7 +91,7 @@
+ #define OP_ACT_NORMAL		0x01	// regular channel activated (bitmasked)
+ #define OP_ACT_PERC			0x02	// percussion channel activated (bitmasked)
+ 
+-#define BLOCKBUF_SIZE		512
++#define BLOCKBUF_SIZE		128	// samples a block: adlib_getsample keeps three blocks on its stack (the sound task)
+ 
+ 
+  // vibrato constants

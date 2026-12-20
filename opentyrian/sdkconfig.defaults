@@ -1,5 +1,6 @@
 # On top of the target's sdkconfig, for this app only: the game's statics go to PSRAM (components/opentyrian/linker.lf)
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
-# The game runs in the main task (games/common's byteboi_game_run). A first size, measured in esp-emu (retro-go's
-# STATS line: STACK)
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=32768
+# The game runs in the main task (games/common's byteboi_game_run): esp-emu's least (STACK, tools/emu_test.sh's
+# more-tyrian: the title and its demo) used 5.3 KB, the end credits it doesn't reach take 8.8 KB more (JE_playCredits'
+# frame; then playAnim 5.6 KB, jukebox 3.2 KB, saveSaves 2.6 KB), plus 8 KB of margin
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=24576

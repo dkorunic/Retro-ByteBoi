@@ -2,21 +2,24 @@
 # Boots the firmware image (build/retro-byteboi.bin) in Espressif's ESP32 emulator, esp-emu
 # (https://github.com/espressif/esp-emulator), headless: the real ROM, our bootloader, the apps as flashed. What the
 # PC smoke tests can't see: the device code (retro-go's drivers, SD card, PSRAM, the revision check), the ESP32's
-# own faults, and the stack the real binary uses. Five runs, each a revision:
+# own faults, and the stack the real binary uses. The runs, each on a revision:
 #   launcher       v1.1 (blank eFuses: the I2C probe), SD on SPI
 #   doom           v2.6 (eFuse revision 2), SD on SDMMC: Freedoom's title demo
 #   duke3d         v2.0 (eFuse revision 1), SD on SPI: the shareware's title and music
 # and the more-games image (build/retro-byteboi-more.bin):
 #   more-launcher  v2.6, SDMMC, a card last used with the main image (boot.json naming duke3d, absent here): the
 #                  launcher must come up and stay up, with Tyrian's tab, without Duke's
+#   more-tyrian    v2.6, SDMMC: OpenTyrian (ota_1) with Tyrian 2.1's data: its title, music, then its demo
+#   more-tyrian-nodata  v2.0, SPI: OpenTyrian without its data: says so (an alert; OK goes back to the launcher)
 #   more-doom      v2.0, SPI: Doom from its partition there (ota_2)
 # A run fails on a panic, a reboot, an ESP-IDF or retro-go error, a missing milestone, less than MIN_STACK bytes of
 # the main task's stack left or less than MIN_TASK_STACK of another task's (retro-go's STATS line: STACK, TASKS). Not covered: timing (no cache or SPI timing is emulated, so
 # frame rates mean nothing), the display, the buttons and the DAC (not emulated: no part for them yet).
 #   tools/emu_test.sh [seconds per game run, 90]    (an ESP-IDF shell: fatfsgen.py makes the SD images)
 # Needs esp-emu (tools/get_esp_emu.sh: build/esp-emu; or ESP_EMU=<path>, or in PATH), wads/freedoom1.wad
-# (tools/get_freedoom.sh) and duke3d/data/DUKE3D.GRP (duke3d/tools/get_shareware.sh). MIN_STACK=<bytes> and
-# MIN_TASK_STACK=<bytes> change the stack limits. The timeouts are the host's time: a slow host gets less of the game in.
+# (tools/get_freedoom.sh), duke3d/data/DUKE3D.GRP (duke3d/tools/get_shareware.sh) and opentyrian/data
+# (opentyrian/tools/get_data.sh). MIN_STACK=<bytes> and MIN_TASK_STACK=<bytes> change the stack limits; ONLY="<run>
+# ..." runs only those, KEEP=<dir> keeps their logs there. The timeouts are the host's time: a slow host gets less of the game in.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SECONDS_PER_GAME=${1:-90}
@@ -28,13 +31,14 @@ IMAGE="$ROOT/build/retro-byteboi.bin"
 MORE_IMAGE="$ROOT/build/retro-byteboi-more.bin"
 command -v "$EMU" >/dev/null || { echo "esp-emu not found: tools/get_esp_emu.sh, or set ESP_EMU" >&2; exit 1; }
 [ -n "$IDF_PATH" ] || { echo "run from an ESP-IDF shell (fatfsgen.py): . ~/esp/esp-idf/export.sh" >&2; exit 1; }
-for f in "$IMAGE" "$MORE_IMAGE" "$ROOT/wads/freedoom1.wad" "$ROOT/duke3d/data/DUKE3D.GRP"; do
-	[ -f "$f" ] || { echo "missing $f (tools/build.sh, tools/get_freedoom.sh, duke3d/tools/get_shareware.sh)" >&2; exit 1; }
+for f in "$IMAGE" "$MORE_IMAGE" "$ROOT/wads/freedoom1.wad" "$ROOT/duke3d/data/DUKE3D.GRP" "$ROOT/opentyrian/data/tyrian1.lvl"; do
+	[ -f "$f" ] || { echo "missing $f (tools/build.sh, tools/get_freedoom.sh, duke3d/tools/get_shareware.sh, opentyrian/tools/get_data.sh)" >&2; exit 1; }
 done
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+trap '[ -n "$KEEP" ] && cp "$TMP"/*.log "$KEEP"/; rm -rf "$TMP"' EXIT
 
-# prep <name> <image> <ota index or -> <eFuse revision or -> <boot.json app> <boot.json file>: the image booting that app
+# prep <name> <image> <ota index or -> <eFuse revision or -> <boot.json app> <boot.json file, or a directory's files>
+# [<the boot file there>]: the image booting that app
 # (otadata: IDF's esp_ota_select_entry_t, seq = index + 1, CRC-32 of seq), an eFuse file stating the ByteBoi revision
 # (BLK3 word 0, as ByteBoi-Library's initVer reads it; BLK0 as esp-emu's tools/make-efuse.py writes ESP32 v3.0 with
 # its default MAC and ADC reference), an SD card with the game and retro-go's boot.json naming it
@@ -56,11 +60,15 @@ if revision != '-':
     words[23] = int(revision)
     open(efuse, 'wb').write(struct.pack('<31I', *words))
 EOF
-	mkdir -p "$TMP/$name.sd/retro-go/config"
+	mkdir -p "$TMP/$name.sd/retro-go/config" "$TMP/$name.sd/retro-go/cache"
+	# retro-go's clock (rg_system_load_time; esp-emu's RTC has the host's date): mid-June 2026, runs that don't depend
+	# on the day (December: Tyrian's Christmas prompt waits for a key)
+	python3 -I -c 'import struct, sys; open(sys.argv[1], "wb").write(struct.pack("<q", 1781524800))' \
+		"$TMP/$name.sd/retro-go/cache/clock.bin"
 	if [ -n "$5" ]; then
 		mkdir -p "$TMP/$name.sd/roms/$4"
-		cp "$5" "$TMP/$name.sd/roms/$4/"
-		printf '{"BootName":"%s","BootArgs":"/sd/roms/%s/%s","BootFlags":0}\n' "$4" "$4" "$(basename "$5")" \
+		if [ -d "$5" ]; then cp "$5"/* "$TMP/$name.sd/roms/$4/"; else cp "$5" "$TMP/$name.sd/roms/$4/"; fi
+		printf '{"BootName":"%s","BootArgs":"/sd/roms/%s/%s","BootFlags":0}\n' "$4" "$4" "${6:-$(basename "$5")}" \
 			>"$TMP/$name.sd/retro-go/config/boot.json"
 	fi
 	# fatfsgen counts a cluster per sector: under 65525 sectors for FAT16 (33 MB, Freedoom's 28.8 MB fits); the
@@ -75,6 +83,7 @@ FAILED=0
 # ! is a regex the log must not match
 run() {
 	name=$1 secs=$2 sd=$3
+	[ -z "$ONLY" ] || case " $ONLY " in *" $name "*) ;; *) return 0 ;; esac
 	shift 3
 	efuse=
 	[ ! -f "$TMP/$name.efuse" ] || efuse="--efuse $TMP/$name.efuse"
@@ -120,10 +129,16 @@ prep launcher "$IMAGE" - - "" ""
 prep doom "$IMAGE" 2 2 doom "$ROOT/wads/freedoom1.wad"
 prep duke3d "$IMAGE" 4 1 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
 prep more-launcher "$MORE_IMAGE" - 2 duke3d "$ROOT/duke3d/data/DUKE3D.GRP" # a main image's card, Duke last
+prep more-tyrian "$MORE_IMAGE" 1 2 tyrian "$ROOT/opentyrian/data" tyrian.exe
+prep more-tyrian-nodata "$MORE_IMAGE" 1 1 "" ""
 prep more-doom "$MORE_IMAGE" 2 1 doom "$ROOT/wads/freedoom1.wad"
 run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added"
 run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
 run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
 run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "!Tab 'duke3d' added" '!Switching to app'
+run more-tyrian "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'Game data found: .*tyrian1\.lvl' 'Welcome to\.\.\. >> OpenTyrian' \
+	'Audio: 11025 Hz' 'First frame'
+# (the alert waits for a key, which esp-emu can't press: the switch back to the launcher isn't reached)
+run more-tyrian-nodata 30 cs=2 'using SDSPI' 'No game data: .*tyrian1\.lvl' '!Game data found'
 run more-doom "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'IWAD found' 'G_DoPlayDemo'
 [ $FAILED = 0 ] && echo "emulator test passed" || { echo "emulator test FAILED" >&2; exit 1; }
