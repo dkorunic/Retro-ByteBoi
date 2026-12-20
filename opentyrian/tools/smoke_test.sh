@@ -1,0 +1,51 @@
+#!/bin/sh
+# PC smoke test of the port (OpenTyrian, our patches, port/ and port/SDL.h; not the ByteBoi's display, buttons, SD or
+# audio output): the firmware's sources built 32-bit with ASan and UBSan on tools/pc/pc_platform.c, scripted
+# sessions on Tyrian 2.1 (tools/get_data.sh), on a virtual clock whose time() starts at 2000-01-01 (runs repeat).
+#   title        the title menu shown, its music mixed
+#   held-across  A held from the title into the next menu selects once (a tap and a hold end on the same screen)
+# UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+B="$ROOT/../build"
+fail() { echo "FAIL: $*" >&2; exit 1; }
+VARIANT=asan
+[ -z "$UNSIGNED_CHAR" ] || VARIANT=asan-uchar
+[ -f "$ROOT/data/tyrian1.lvl" ] || { echo "no opentyrian/data: opentyrian/tools/get_data.sh" >&2; exit 1; }
+sh "$ROOT/tools/patch_opentyrian.sh" "$B/opentyrian-src"
+cmake -S "$ROOT/tools/pc" -B "$B/opentyrian-pc-$VARIANT" -DOT_SRC="$B/opentyrian-src" -DSANITIZE=ON \
+	-DUNSIGNED_CHAR="$([ -n "$UNSIGNED_CHAR" ] && echo ON || echo OFF)" >/dev/null 2>&1
+cmake --build "$B/opentyrian-pc-$VARIANT" -j"$(nproc)" 2>&1 | grep -E "error|warning: unused" >&2 || true
+[ -x "$B/opentyrian-pc-$VARIANT/opentyrian-pc" ] || fail "build failed"
+
+RUN=$(mktemp -d)
+trap 'rm -rf "$RUN"' EXIT
+mkdir "$RUN/save"
+LOG="$RUN/log"
+# field <state name> <field>: from the last STATE line of that name
+field() { awk -v n="$1" -v f="$2" '$1 == "STATE" && $2 == n { for (i = 3; i <= NF; i++) { split($i, kv, "="); if (kv[1] == f) v = kv[2] } } END { print v }' "$LOG"; }
+# run <script> [<seconds>]: one session, its stderr appended to $LOG; it may take that long (600) of the host's time
+run() {
+	if ! (cd "$RUN" && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+		timeout "${2:-600}" "$B/opentyrian-pc-$VARIANT/opentyrian-pc" "$ROOT/data" "$RUN/save" "$(echo $1)" \
+		>>"$RUN/stdout" 2>>"$LOG"); then
+		tail -40 "$LOG" >&2
+		fail "the session did not end cleanly"
+	fi
+}
+
+# The title menu: its screen (pinned: the menu as drawn, in its palette), music playing
+TITLE_SCREEN=1a42953b
+run "300 state:title end"
+[ "$(field title screen)" = $TITLE_SCREEN ] || fail "title menu: screen $(field title screen), not $TITLE_SCREEN"
+audio=$(field title audio)
+[ "${audio%%/*}" -gt 0 ] || fail "no sound mixed by the title"
+echo "ok   title: menu shown, ${audio%%/*} samples of sound"
+
+# A tap and a hold of A (Space) on Start New Game end on the same screen: one selection
+run "300 2:A 90 state:tapped end"
+run "300 90:A state:held end"
+[ "$(field tapped screen)" != $TITLE_SCREEN ] || fail "A on the title selected nothing"
+[ "$(field held screen)" = "$(field tapped screen)" ] || fail "A held selected again (screen $(field held screen), tapped $(field tapped screen))"
+echo "ok   held-across: one selection"
+echo "smoke test passed"
