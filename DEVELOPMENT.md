@@ -10,7 +10,7 @@ Needs ESP-IDF 5.x (built with v5.4.1; retro-go supports 4.4-5.3 officially), `pa
 ```shell
 git clone --recursive <this repo>     # or: git submodule update --init
 . ~/esp/esp-idf/export.sh
-tools/build.sh                        # -> build/retro-byteboi.bin, the whole flash image (write at 0x0)
+tools/build.sh                        # -> build/retro-byteboi.bin and build/retro-byteboi-more.bin, whole flash images (write at 0x0)
 ```
 
 - `retro-go/`: git submodule, left untouched. `tools/build.sh` copies it to `build/retro-go/`, adds the
@@ -109,16 +109,18 @@ Duke's comes from the full game (Plutonium Pak 1.4 or Atomic Edition): the share
 
 ## Testing in an emulator
 
-`tools/emu_test.sh` boots the built image (`build/retro-byteboi.bin`) in
+`tools/emu_test.sh` boots the built images (`build/retro-byteboi.bin`, `build/retro-byteboi-more.bin`) in
 [esp-emu](https://github.com/espressif/esp-emulator), Espressif's ESP32 emulator: the chip's ROM, the bootloader
 and the apps as flashed, with an SD card image. Three runs, each as another revision (its eFuses): the launcher as
 a v1.1 (SD card on SPI), Doom on Freedoom as a v2.6 (SDMMC) playing its title demo, Duke Nukem 3D's shareware as a
-v2.0 (SPI) up to its title and music. A run fails on a crash, a reboot, an error in the log, a missing step, or
+v2.0 (SPI) up to its title and music; and two on the more-games image: its launcher as a v2.6 with a card last
+used with the main image (its `boot.json` naming Duke, which isn't there: the launcher must stay up, without Duke's
+tab), and Doom from that image's partition as a v2.0. A run fails on a crash, a reboot, an error in the log, a missing step, or
 less than 2 KB of the game's stack left (768 bytes for the other tasks). It runs in an ESP-IDF shell:
 
 ```shell
 tools/get_esp_emu.sh    # esp-emu 1.5.0 into build/esp-emu (Linux x86_64, SHA-256 checked)
-tools/emu_test.sh       # ~3.5 minutes; needs the WAD and GRP above
+tools/emu_test.sh       # ~5.5 minutes; needs the WAD and GRP above
 ```
 
 The emulator doesn't model the timing of the ESP32's caches, flash or SPI bus, so its frame rates say nothing
@@ -128,8 +130,9 @@ about the device's; the screen, the buttons and the speaker aren't emulated eith
 
 CI (`.github/workflows/build.yml`) runs the smoke test on every push and pull request, then builds the firmware
 with `tools/build.sh` in the `espressif/idf:v5.4.1` image and boots it in the emulator (`tools/emu_test.sh`); on
-`v*` tags it attaches `retro-byteboi.bin` to a release and deploys the browser installer to GitHub Pages.
-`web/build.sh <dir> <retro-byteboi.bin> <version>` assembles that site (the page, the whole image, ESP Web Tools
+`v*` tags it attaches `retro-byteboi.bin` and `retro-byteboi-more.bin` to a release and deploys the browser
+installer to GitHub Pages. `web/build.sh <dir> <retro-byteboi.bin> <retro-byteboi-more.bin> <version>` assembles
+that site (the page, both whole images with a manifest each, ESP Web Tools
 from npm checked against a pinned hash). Pages must be set to "GitHub Actions" and the `github-pages` environment
 must allow `v*` tags (by default it only allows the default branch):
 
