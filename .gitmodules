@@ -4,3 +4,6 @@
 [submodule "chocolate_duke3D"]
 	path = chocolate_duke3D
 	url = https://github.com/fabiensanglard/chocolate_duke3D.git
+[submodule "opentyrian/upstream"]
+	path = opentyrian/upstream
+	url = https://github.com/opentyrian/opentyrian.git
