@@ -1,0 +1,14 @@
+{
+  "name": "Retro-ByteBoi more games (Doom; OpenTyrian, Celeste, Wolfenstein 3D and Cave Story to come) for CircuitMess ByteBoi",
+  "version": "dev",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "retro-byteboi-more.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

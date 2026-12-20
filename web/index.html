@@ -55,7 +55,14 @@
 
   <div class="install">
     <p class="warn"><strong>SD card out?</strong> Flash without it, then put it back.</p>
+    <h2>Main firmware: Doom, Duke Nukem 3D and retro-go's emulators</h2>
     <esp-web-install-button manifest="manifest.json">
+      <span slot="unsupported">Your browser can't flash devices. Open this page in desktop Chrome, Edge or Opera.</span>
+      <span slot="not-allowed">Flashing needs a secure (https) page.</span>
+    </esp-web-install-button>
+    <h2 style="margin-top:20px">Or the more-games firmware: Doom; OpenTyrian, Celeste, Wolfenstein 3D and Cave Story to come</h2>
+    <p class="sub" style="margin-bottom:8px">One or the other fits the ByteBoi's flash; the same SD card works with both.</p>
+    <esp-web-install-button manifest="manifest-more.json">
       <span slot="unsupported">Your browser can't flash devices. Open this page in desktop Chrome, Edge or Opera.</span>
       <span slot="not-allowed">Flashing needs a secure (https) page.</span>
     </esp-web-install-button>
