@@ -9,7 +9,7 @@
 # and the more-games image (build/retro-byteboi-more.bin):
 #   more-launcher  v2.6, SDMMC, a card last used with the main image (boot.json naming duke3d, absent here): the
 #                  launcher must come up and stay up, with Tyrian's tab, without Duke's
-#   more-tyrian    v2.6, SDMMC: OpenTyrian (ota_1) with Tyrian 2.1's data: its title, music, then its demo
+#   more-tyrian    v2.6, SDMMC: OpenTyrian (ota_1) with Tyrian 2.1's data: its title, music, then its demo (a level)
 #   more-tyrian-nodata  v2.0, SPI: OpenTyrian without its data: says so (an alert; OK goes back to the launcher)
 #   more-doom      v2.0, SPI: Doom from its partition there (ota_2)
 # A run fails on a panic, a reboot, an ESP-IDF or retro-go error, a missing milestone, less than MIN_STACK bytes of
@@ -136,7 +136,9 @@ run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted
 run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
 run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
 run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "!Tab 'duke3d' added" '!Switching to app'
-run more-tyrian "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'Game data found: .*tyrian1\.lvl' 'Welcome to\.\.\. >> OpenTyrian' \
+# 150 s more than the others: the title waits 30 s of the game's time (slow here: ~10 FPS with sound) for its demo, a
+# level (JE_loadMap: its 76 KB frame before patch 05; the stack's least drops there)
+run more-tyrian $((SECONDS_PER_GAME + 150)) slot=1 'using SDMMC' 'Game data found: .*tyrian1\.lvl' 'Welcome to\.\.\. >> OpenTyrian' \
 	'Audio: 11025 Hz' 'First frame'
 # (the alert waits for a key, which esp-emu can't press: the switch back to the launcher isn't reached)
 run more-tyrian-nodata 30 cs=2 'using SDSPI' 'No game data: .*tyrian1\.lvl' '!Game data found'
