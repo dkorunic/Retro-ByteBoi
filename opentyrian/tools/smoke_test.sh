@@ -2,6 +2,7 @@
 # PC smoke test of the port (OpenTyrian, our patches, port/ and port/SDL.h; not the ByteBoi's display, buttons, SD or
 # audio output): the firmware's sources built 32-bit with ASan and UBSan on tools/pc/pc_platform.c, scripted
 # sessions on Tyrian 2.1 (tools/get_data.sh), on a virtual clock whose time() starts at 2000-01-01 (runs repeat).
+#   opl          the OPL synth (tools/opl_test.c) at 11025 Hz: every block's highest note with vibrato (patch 03)
 #   title        the title menu shown, its music mixed
 #   held-across  A held from the title into the next menu selects once (a tap and a hold end on the same screen)
 #   play         a new game (full game, episode 1, normal), the first level: moving, firing, the sidekicks, its menu
@@ -26,6 +27,12 @@ cmake -S "$ROOT/tools/pc" -B "$B/opentyrian-pc-$VARIANT" -DOT_SRC="$B/opentyrian
 	-DUNSIGNED_CHAR="$([ -n "$UNSIGNED_CHAR" ] && echo ON || echo OFF)" >/dev/null 2>&1
 cmake --build "$B/opentyrian-pc-$VARIANT" -j"$(nproc)" 2>&1 | grep -E "error|warning: unused" >&2 || true
 [ -x "$B/opentyrian-pc-$VARIANT/opentyrian-pc" ] || fail "build failed"
+
+# The OPL synth at the port's rate: high notes with vibrato (patch 03's overflow), UBSan
+gcc -m32 -std=gnu17 -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -I"$ROOT/port" -I"$B/opentyrian-src/src" \
+	"$ROOT/tools/opl_test.c" "$B/opentyrian-src/src/opl.c" -lm -o "$B/opentyrian-pc-$VARIANT/opl_test" &&
+	"$B/opentyrian-pc-$VARIANT/opl_test" || fail "opl: the synth at 11025 Hz"
+echo "ok   opl: high notes with vibrato"
 
 RUN=$(mktemp -d)
 trap 'rm -rf "$RUN"' EXIT

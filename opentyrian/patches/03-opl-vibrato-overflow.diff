@@ -1,0 +1,42 @@
+Retro-ByteBoi: the operators' vibrato step, tinc * vib / FIXEDPT, multiplied in 32 bits: at 11025 Hz (the port's
+rate) a high note's tinc is large and the product overflowed, a wrong pitch (UBSan, the soak; tools/opl_test.c).
+Now in 64 bits; the result fits, as before at 44100 Hz.
+
+--- a/src/opl.c	2026-12-20 22:40:56.736524543 +0000
++++ b/src/opl.c	2026-12-20 22:40:56.740524400 +0000
+@@ -304,7 +304,7 @@
+ 	
+ 	// advance waveform time
+ 	op_pt->tcount += op_pt->tinc;
+-	op_pt->tcount += (Bit32s)(op_pt->tinc)*vib/FIXEDPT;
++	op_pt->tcount += (Bit32s)((int64_t)(Bit32s)op_pt->tinc*vib/FIXEDPT); // 64 bits: at 11025 Hz a high note times the vibrato overflowed
+ 
+ 	op_pt->generator_pos += generator_add;
+ }
+@@ -323,7 +323,7 @@
+ 	op_pt1->wfpos = inttm*FIXEDPT;				// waveform position
+ 	// advance waveform time
+ 	op_pt1->tcount += op_pt1->tinc;
+-	op_pt1->tcount += (Bit32s)(op_pt1->tinc)*vib1/FIXEDPT;
++	op_pt1->tcount += (Bit32s)((int64_t)(Bit32s)op_pt1->tinc*vib1/FIXEDPT); // 64 bits: at 11025 Hz a high note times the vibrato overflowed
+ 	op_pt1->generator_pos += generator_add;
+ 
+ 	//Snare
+@@ -331,7 +331,7 @@
+ 	op_pt2->wfpos = inttm*FIXEDPT;				// waveform position
+ 	// advance waveform time
+ 	op_pt2->tcount += op_pt2->tinc;
+-	op_pt2->tcount += (Bit32s)(op_pt2->tinc)*vib2/FIXEDPT;
++	op_pt2->tcount += (Bit32s)((int64_t)(Bit32s)op_pt2->tinc*vib2/FIXEDPT); // 64 bits: at 11025 Hz a high note times the vibrato overflowed
+ 	op_pt2->generator_pos += generator_add;
+ 
+ 	//Cymbal
+@@ -339,7 +339,7 @@
+ 	op_pt3->wfpos = inttm*FIXEDPT;				// waveform position
+ 	// advance waveform time
+ 	op_pt3->tcount += op_pt3->tinc;
+-	op_pt3->tcount += (Bit32s)(op_pt3->tinc)*vib3/FIXEDPT;
++	op_pt3->tcount += (Bit32s)((int64_t)(Bit32s)op_pt3->tinc*vib3/FIXEDPT); // 64 bits: at 11025 Hz a high note times the vibrato overflowed
+ 	op_pt3->generator_pos += generator_add;
+ }
+ 
