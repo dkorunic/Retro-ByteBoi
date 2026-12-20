@@ -1,0 +1,22 @@
+Retro-ByteBoi: JE_loadMap kept a 64 KB screen copy (pic_buffer, the level's transition effects) and a 9 KB map buffer
+on its stack, 76 KB at every level's start: the ByteBoi's main task has 24 KB (sdkconfig.defaults; the PC's 8 MB
+hid it, tools/smoke_test.sh's stack step checks the frames now). Both static (in PSRAM, with the game's other
+statics): JE_loadMap isn't reentrant, and rewrites both before it reads them.
+
+--- a/src/tyrian2.c
++++ b/src/tyrian2.c
+@@ -2292,12 +2292,12 @@
+ 	JE_byte *ref[3][128]; /* [1..3, 0..127] */
+ 	char s[256];
+ 
+-	JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */
++	static JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */ // static: off the ByteBoi's main task stack
+ 	JE_word bufLoc;
+ 
+ 	char buffer[256];
+ 	int i;
+-	Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
++	static Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */ // static: 64 KB, more than the stack
+ 	Uint8 *vga, *pic, *vga2; /* screen pointer, 8-bit specific */
+ 
+ 	lastCubeMax = cubeMax;
