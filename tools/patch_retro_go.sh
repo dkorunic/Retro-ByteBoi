@@ -1,8 +1,9 @@
 #!/bin/sh
 # Writes the patched retro-go tree the firmware and the PC tools are built from into <output dir>: retro-go (the
 # submodule, never edited in place), plus target/byteboi-2, plus patches/*.diff applied in name order without fuzz
-# (a patch that no longer fits fails instead of landing in the wrong place), plus our duke3d app (duke3d/, with
-# chocolate_duke3D patched by duke3d/tools/patch_duke.sh). Patched in a scratch tree, then copied over by content:
+# (a patch that no longer fits fails instead of landing in the wrong place), plus our apps: duke3d (duke3d/, with
+# chocolate_duke3D patched by duke3d/tools/patch_duke.sh) and opentyrian (opentyrian/, with OpenTyrian patched by
+# opentyrian/tools/patch_opentyrian.sh, on the shared platform games/common as components/byteboi_game). Patched in a scratch tree, then copied over by content:
 # unchanged files keep their times, so rebuilding a kept tree (tools/build.sh's build/retro-go) only recompiles what
 # changed (patching in place rewrote every patched file at every run, patch 01's config.h too: nearly everything).
 set -e
@@ -29,9 +30,9 @@ for p in "$ROOT"/patches/*.diff; do
 done
 # gwenesis's 68000 tables packed, the m68ki_tables_packed.h patch 51 includes (checked against the originals)
 python3 "$ROOT/tools/m68k_tables.py" "$TMP/gwenesis/components/gwenesis/src/cpus/M68K"
-# The Duke tab's images (duke3d/launcher, from duke3d/tools/make_launcher_images.py) added to the launcher's built-in
-# ones, in gen_images.py's format. Not gen_images.py itself: upstream's images.c lags its themes/default PNGs
-python3 - "$TMP/launcher/main/images.c" "$ROOT"/duke3d/launcher/*.png <<'EOF'
+# Our tabs' images (<app>/launcher, from <app>/tools/make_launcher_images.py) added to the launcher's built-in ones,
+# in gen_images.py's format. Not gen_images.py itself: upstream's images.c lags its themes/default PNGs
+python3 - "$TMP/launcher/main/images.c" "$ROOT"/duke3d/launcher/*.png "$ROOT"/opentyrian/launcher/*.png <<'EOF'
 import os, sys
 path, pngs = sys.argv[1], sys.argv[2:]
 src = open(path, newline="").read()
@@ -47,12 +48,17 @@ for p in pngs:
 open(path, "w", newline="").write(src.replace(head, defs + head + refs))
 EOF
 # By content (--checksum), without the times (no -t): a changed file gets the current time. Left alone: the build's
-# own files (build/, <app>/sdkconfig, rg_tool.py's partitions.csv) and duke3d/ (below); sdkconfig anchored: the
+# own files (build/, <app>/sdkconfig, rg_tool.py's partitions.csv) and our apps (below); sdkconfig anchored: the
 # target's own (components/retro-go/targets/byteboi-2/sdkconfig) must be copied
 rsync -rlp --checksum --delete --exclude /$MARKER --exclude build --exclude '/*/sdkconfig' --exclude '/*/sdkconfig.old' \
-	--exclude /partitions.csv --exclude /duke3d "$TMP/" "$OUT/"
+	--exclude /partitions.csv --exclude /duke3d --exclude /opentyrian --exclude /components/byteboi_game "$TMP/" "$OUT/"
 touch "$OUT/$MARKER"
 # Our own app, Duke Nukem 3D (duke3d/): its sources, and chocolate_duke3D with duke3d/patches in duke3d/chocolate
 rsync -a --delete --exclude /patches --exclude /tools --exclude /data --exclude /launcher --exclude /chocolate --exclude build \
 	--exclude sdkconfig --exclude sdkconfig.old "$ROOT/duke3d/" "$OUT/duke3d/"
 sh "$ROOT/duke3d/tools/patch_duke.sh" "$OUT/duke3d/chocolate"
+# OpenTyrian (opentyrian/): its sources, and OpenTyrian with opentyrian/patches in opentyrian/upstream; the platform
+rsync -a --delete --exclude /patches --exclude /tools --exclude /data --exclude /launcher --exclude /upstream --exclude build \
+	--exclude sdkconfig --exclude sdkconfig.old "$ROOT/opentyrian/" "$OUT/opentyrian/"
+sh "$ROOT/opentyrian/tools/patch_opentyrian.sh" "$OUT/opentyrian/upstream"
+rsync -rlp --checksum --delete "$ROOT/games/common/" "$OUT/components/byteboi_game/"

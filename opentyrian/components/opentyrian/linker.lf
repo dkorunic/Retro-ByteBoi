@@ -1,0 +1,16 @@
+# libopentyrian.a's variables (the game's statics: sprites, shapes, level state) in PSRAM, not the ESP32's ~300 KB of
+# DRAM, as Duke's (duke3d/components/duke3d/linker.lf: IDF's extram_bss is esp_wifi's only, and doesn't take COMMON).
+# Check: xtensa-esp32-elf-nm opentyrian.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx.
+[sections:opentyrian_bss]
+entries:
+    .bss+
+    COMMON
+
+[scheme:opentyrian_extram_bss]
+entries:
+    opentyrian_bss -> extern_ram
+
+[mapping:opentyrian]
+archive: libopentyrian.a
+entries:
+    * (opentyrian_extram_bss)

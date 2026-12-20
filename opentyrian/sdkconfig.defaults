@@ -1,0 +1,5 @@
+# On top of the target's sdkconfig, for this app only: the game's statics go to PSRAM (components/opentyrian/linker.lf)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The game runs in the main task (games/common's byteboi_game_run). A first size, measured in esp-emu (retro-go's
+# STATS line: STACK)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=32768
