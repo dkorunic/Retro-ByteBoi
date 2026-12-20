@@ -11,6 +11,8 @@ option(UNSIGNED_CHAR "char unsigned, as on the ESP32" OFF)
 add_executable(opentyrian-pc ${OT_SOURCES} ${OT_PORT_SOURCES} ${CMAKE_CURRENT_LIST_DIR}/pc_platform.c)
 target_include_directories(opentyrian-pc PRIVATE ${OT_INCLUDE_DIRS})
 target_compile_options(opentyrian-pc PRIVATE -m32 -std=gnu17 -g -O1)
+# Each function's stack frame (<object>.su): tools/smoke_test.sh checks them against the ByteBoi's main task
+target_compile_options(opentyrian-pc PRIVATE -fstack-usage)
 target_link_options(opentyrian-pc PRIVATE -m32 -Wl,--wrap=time)
 if(UNSIGNED_CHAR)
     target_compile_options(opentyrian-pc PRIVATE -funsigned-char)
