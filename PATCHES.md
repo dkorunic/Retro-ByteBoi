@@ -216,6 +216,10 @@ Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/comp
 itself would (it has no save inside a level): in a level the resume is that level's start.
 
 ## Celeste (`celeste/patches/`)
+- The music synthesizer's envelopes and volumes are single precision (09): the ESP32's FPU has no double, and in
+  double every sounding operator's every sample went through library calls, too slow beside the display: the music
+  broke up and slowed in play (on a device). Its pitch tables stay double (in float the waveforms drift); the
+  output matches the double synth's to 79 dB, but for high FM feedback, which is noise by design.
 
 The `celeste` app (more-games image) is ccleste's game logic (`celeste.c`) on our platform layer (`celeste/port/`:
 the PICO-8 drawing calls on a 128x128 frame, the buttons, sound effects and music, the resume) in place of its

@@ -418,7 +418,9 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   step: a special weapon's bay left at 8 stepped to 9, past `attack[8]` and the others; the soak's UBSan at
   SOAK_SEED=1797835549), 08 `PORT_BETWEEN_LEVELS` from a level's end (`mainLevel = nextLevel`) to the next level's
   start: saved as at the Game Menu (`saveLevel` set there too: saves store it, `JE_loadMap` set it later), and
-  `port_game_loop` in `waitUntilGetInput` (the end-of-level screen's wait draws nothing). PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
+  `port_game_loop` in `waitUntilGetInput` (the end-of-level screen's wait draws nothing), 09 the OPL synth's
+  per-sample envelope in float (double was soft-float per operation: music broken and slow in play on a device;
+  check `adlib_getsample` and `operator_*` make no `__*df*` calls; the pitch tables stay double). PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
   (2000-01-01 on the virtual clock: the RNG seed and December's Christmas prompt); the emu cards carry
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;

@@ -1,0 +1,64 @@
+Retro-ByteBoi: each operator's envelope and volume in float, not double. operator_output and the envelope steps run
+per sample for every sounding operator (up to 18), and the ESP32's FPU is single precision: double is libgcc's
+soft-float, a call per operation (adlib_getsample: 44 __muldf3, 22 __floatsidf, 11 __fixdfsi in its inlined
+outputs), too slow for the sound task on core 1 beside the display task: music broken up and slowed in play, on a
+device. The tables computed at a register write or init (pitch steps, rates) stay double: in float the phase steps
+round differently and the waveforms drift. Against the double synth (random instruments on all channels, 60 s at
+11025 Hz): 79 dB SNR at low FM feedback; high feedback is chaotic noise by design, a small change gives other noise.
+
+--- a/src/opl.c
++++ b/src/opl.c
+@@ -117,12 +117,12 @@
+ typedef struct operator_struct {
+ 	Bit32s cval, lastcval;			// current output/last output (used for feedback)
+ 	Bit32u tcount, wfpos, tinc;		// time (position in waveform) and time increment
+-	fltype amp, step_amp;			// and amplification (envelope)
+-	fltype vol;						// volume
+-	fltype sustain_level;			// sustain level
++	float amp, step_amp;			// and amplification (envelope)
++	float vol;						// volume
++	float sustain_level;			// sustain level
+ 	Bit32s mfbi;					// feedback amount
+-	fltype a0, a1, a2, a3;			// attack rate function coefficients
+-	fltype decaymul, releasemul;	// decay/release rate functions
++	float a0, a1, a2, a3;			// attack rate function coefficients
++	float decaymul, releasemul;	// decay/release rate functions
+ 	Bit32u op_state;				// current state of operator (attack/decay/sustain/release/off)
+ 	Bit32u toff;
+ 	Bit32s freq_high;				// highest three bits of the frequency, used for vibrato calculations
+@@ -356,7 +356,7 @@
+ 		// step_amp: 0.0 to 1.0
+ 		// vol  : 1/2^14 to 1/2^29 (/0x4000; /1../0x8000)
+ 
+-		op_pt->cval = (Bit32s)(op_pt->step_amp*op_pt->vol*op_pt->cur_wform[i&op_pt->cur_wmask]*trem/16.0);
++		op_pt->cval = (Bit32s)(op_pt->step_amp*op_pt->vol*op_pt->cur_wform[i&op_pt->cur_wmask]*trem/16.0f);
+ 	}
+ }
+ 
+@@ -379,7 +379,7 @@
+ // operator in release mode, if output level reaches zero the operator is turned off
+ void operator_release(op_type* op_pt) {
+ 	// ??? boundary?
+-	if (op_pt->amp > 0.00000001) {
++	if (op_pt->amp > 0.00000001f) {
+ 		// release phase
+ 		op_pt->amp *= op_pt->releasemul;
+ 	}
+@@ -388,7 +388,7 @@
+ 	for (Bit32u ct=0; ct<num_steps_add; ct++) {
+ 		op_pt->cur_env_step++;						// sample counter
+ 		if ((op_pt->cur_env_step & op_pt->env_step_r)==0) {
+-			if (op_pt->amp <= 0.00000001) {
++			if (op_pt->amp <= 0.00000001f) {
+ 				// release phase finished, turn off this operator
+ 				op_pt->amp = 0.0;
+ 				if (op_pt->op_state == OF_TYPE_REL) {
+@@ -439,7 +439,7 @@
+ 	for (Bit32u ct=0; ct<num_steps_add; ct++) {
+ 		op_pt->cur_env_step++;	// next sample
+ 		if ((op_pt->cur_env_step & op_pt->env_step_a)==0) {		// check if next step already reached
+-			if (op_pt->amp > 1.0) {
++			if (op_pt->amp > 1.0f) {
+ 				// attack phase finished, next: decay
+ 				op_pt->op_state = OF_TYPE_DEC;
+ 				op_pt->amp = 1.0;
