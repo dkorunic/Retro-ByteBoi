@@ -121,6 +121,14 @@ void audio_music(int index, int fade_ms)
     port_audio_unlock();
 }
 
+int audio_music_now(void)
+{
+    port_audio_lock();
+    int index = music_want;
+    port_audio_unlock();
+    return index;
+}
+
 void audio_pause(bool on)
 {
     port_audio_lock();

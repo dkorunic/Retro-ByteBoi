@@ -8,11 +8,25 @@
 #   partial-data  a sound effect and a music file missing: the same title, each named in the log, no fault
 #   slowsd        every file read 50 ms slow (over a frame): the title's frames on time (no read holds the game up),
 #                 sound mixed
+#   held-across   A held from the title into the first room: as A pressed afresh there (one jump, nothing stuck)
+#   play          moving, jumping, dashing in the first room: the screen changes, the dash's sound is mixed
+#   pause         C pauses (the screen holds), C again plays on
+#   menu-kept     C+B (MENU) released B first: the C still held is no pause
+#   power         a power-off in a room resumes there once at the next start: its first frame the one at the
+#                 power-off; the start after it shows the title; at the title nothing is stored (port/resume.c)
+#   resume-stale  a resume file of another build (its version word): refused, the title
+#   cut-bak       a power cut between the resume file's renames (only resume.sav.bak): it resumes
+#   cut-tmp       a cut while writing it (a partial resume.sav.tmp beside resume.sav): it resumes, the .tmp unread
+#   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
+#                 time, printed: SOAK_SEED=<n> repeats a run)
+# UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/../build"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 VARIANT=asan
+SOAK_MINUTES=${SOAK_MINUTES:-120}
+SOAK_SEED=${SOAK_SEED:-$(date +%s)}
 [ -z "$UNSIGNED_CHAR" ] || VARIANT=asan-uchar
 sh "$ROOT/tools/make_data.sh" "$B/celeste-data" >/dev/null
 DATA="$B/celeste-data/roms/celeste"
@@ -70,4 +84,73 @@ audio=$(field slow audio) late=$(field slow late)
 [ "${audio%%/*}" -gt 0 ] || fail "slowsd: no sound mixed"
 [ "$late" -gt 0 ] || fail "slowsd: the music read nothing from the card"
 echo "ok   slowsd: frames on time, sound mixed, ${late} ms of slow reads on the sound thread"
+
+# A held from the title (its start) into the first room, against A pressed again before the player appears there
+run "90 302:A state:held-long end"
+run "90 2:A 60 240:A state:held-again end"
+run "90 2:A 300 state:held-none end"
+[ "$(field held-long screen)" = "$(field held-again screen)" ] || fail "held-across: A held from the title ($(field held-long screen)) isn't A pressed afresh ($(field held-again screen))"
+[ "$(field held-long screen)" != "$(field held-none screen)" ] || fail "held-across: A in the room did nothing"
+echo "ok   held-across: as a fresh press"
+
+# The first room: right, a jump, a dash up and right; the same without the dash's sound (snd3.wav)
+ROOM="90 2:A 150"
+PLAY="$ROOM 30:RIGHT 2:A 20 2:B+RIGHT+UP 30"
+run "$ROOM 82 state:still end"
+run "$PLAY state:played end"
+cp -r "$DATA" "$RUN/nodash"
+rm "$RUN/nodash/snd3.wav"
+run "$PLAY state:played-nodash end" 600 "$RUN/nodash"
+[ "$(field played screen)" != "$(field still screen)" ] || fail "play: the screen didn't change"
+[ "$(field played sound)" != "$(field played-nodash sound)" ] || fail "play: the dash's sound wasn't mixed"
+echo "ok   play: moved, jumped, dashed, its sound mixed"
+
+run "$ROOM state:running 2:C 30 state:paused 30 state:paused-on 2:C 30 state:unpaused end"
+[ "$(field paused screen)" != "$(field running screen)" ] || fail "pause: no pause screen"
+[ "$(field paused-on screen)" = "$(field paused screen)" ] || fail "pause: the game went on while paused"
+[ "$(field unpaused screen)" != "$(field paused-on screen)" ] || fail "pause: C again didn't play on"
+echo "ok   pause: held, then on"
+
+run "$ROOM 30:MENU 90 state:menu-ref end"
+run "$ROOM 30:MENU 30:C 60 state:menu-kept end"
+[ "$(field menu-kept screen)" = "$(field menu-ref screen)" ] || fail "menu-kept: C left from C+B paused"
+echo "ok   menu-kept: C held from C+B ignored"
+
+# A power-off in the room: the next start resumes there, once; at the title nothing to keep
+SAVES="$RUN/save"
+run "$PLAY power"
+POWER_SCREEN=$(field power screen)
+run "1 state:resumed end"
+run "90 state:after end"
+run "90 power"
+[ "$(grep -c '^RESUME stored' "$LOG")" = 1 ] || fail "power: the room's power-off didn't store the game, or the title's did"
+[ "$(grep -c '^RESUME none' "$LOG")" = 1 ] || fail "power: the title's power-off stored a game"
+[ "$(field resumed screen)" = $POWER_SCREEN ] || fail "power: resumed at $(field resumed screen), powered off at $POWER_SCREEN"
+[ "$(field after screen)" = $TITLE_SCREEN ] || fail "power: the start after the resume shows $(field after screen), not the title"
+echo "ok   power: resumed once where it was, the title not stored"
+
+# The resume file of another build: its version word (bytes 4-7) changed
+run "$PLAY power"
+cp "$SAVES/resume.sav" "$RUN/resume.good"
+printf 'XXXX' | dd of="$SAVES/resume.sav" bs=1 seek=4 conv=notrunc 2>/dev/null
+run "90 state:stale end"
+[ "$(field stale screen)" = $TITLE_SCREEN ] || fail "resume-stale: $(field stale screen), not the title"
+grep -q 'Resume: refused' "$RUN/stdout" || fail "resume-stale: no refusal logged"
+echo "ok   resume-stale: refused, the title"
+
+cp "$RUN/resume.good" "$SAVES/resume.sav.bak"
+run "1 state:resumed-bak end"
+[ "$(field resumed-bak screen)" = $POWER_SCREEN ] || fail "cut-bak: the resume file after a cut between renames didn't load"
+echo "ok   cut-bak: put back and resumed"
+
+cp "$RUN/resume.good" "$SAVES/resume.sav"
+head -c 700 "$RUN/resume.good" >"$SAVES/resume.sav.tmp"
+run "1 state:resumed-tmp end"
+[ "$(field resumed-tmp screen)" = $POWER_SCREEN ] || fail "cut-tmp: the resume file beside a partial .tmp didn't load"
+echo "ok   cut-tmp: the partial .tmp left unread"
+
+# The soak: random buttons from the title
+echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"
+run "random:$((SOAK_MINUTES * 60 * 30)):$SOAK_SEED state:soak end" $((SOAK_MINUTES * 60 + 600))
+echo "ok   soak"
 echo "smoke test passed"
