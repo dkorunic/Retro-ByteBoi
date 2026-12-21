@@ -23,9 +23,10 @@ enum {
 #define PORT_HEIGHT 240
 #define PORT_AUDIO_RATE 22050 // NXEngine's: over the DAC's minimum, sent as it is
 
-// The frame (PORT_WIDTH x PORT_HEIGHT, no padding), RGB565 big-endian as the display takes it (in memory: the high
-// byte first), shown by port_present(). NXEngine draws straight into it (port/sdl.c: the video surface's pixels).
-uint16_t *port_framebuffer(void);
+// The frame (PORT_WIDTH x PORT_HEIGHT 16-bit pixels, no padding), RGB565 big-endian as the display takes it (in
+// memory: the high byte first), shown by port_present(). NXEngine draws straight into it (port/sdl.c: the video
+// surface's pixels). Bytes, as games/common declares it for every port.
+uint8_t *port_framebuffer(void);
 void port_present(void);
 // The buttons held now (PORT_KEY_*). The platform may block in here (retro-go's menus).
 uint32_t port_buttons(void);

@@ -45,7 +45,7 @@ static int64_t random_next_us, random_hop_us;
 #define HOP_US (120 * 1000000LL) // random: a stage of the game's every 2 min of play (Doom's soak: a map)
 #define FRAME_US (1000000 / 50) // a tick
 
-uint16_t *port_framebuffer(void) { return frame; }
+uint8_t *port_framebuffer(void) { return (uint8_t *)frame; }
 static int64_t audio_mixed_us; // the clock up to which sound is mixed
 static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n);
 
@@ -330,6 +330,20 @@ time_t __wrap_time(time_t *t)
     if (t)
         *t = now;
     return now;
+}
+
+// fopen() as the ByteBoi's FatFs takes paths (linked with --wrap=fopen): it has no "." or ".." entries, where Linux
+// resolves them (sprites.sif's "../endpic/pixel.bmp" crashed the device's title, esp-emu)
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__wrap_fopen(const char *path, const char *mode)
+{
+    for (const char *p = path; *p; p = strchr(p, '/') ? strchr(p, '/') + 1 : p + strlen(p))
+        if ((p[0] == '.' && (p[1] == '/' || !p[1])) || (p[0] == '.' && p[1] == '.' && (p[2] == '/' || !p[2])))
+        {
+            fprintf(stderr, "fopen: \"%s\": FatFs has no . or .. entries\n", path);
+            abort();
+        }
+    return __real_fopen(path, mode);
 }
 
 void port_present(void)

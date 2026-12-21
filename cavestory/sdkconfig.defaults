@@ -1,0 +1,5 @@
+# On top of the target's sdkconfig, for this app only: the game's statics go to PSRAM (components/cavestory/linker.lf)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The game runs in the main task (games/common's byteboi_game_run): esp-emu's more-cavestory (intro, title) leaves
+# 10.3 KB of it at the least (STACK); the PC's frames are all under 16 KB (cavestory/tools/smoke_test.sh)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=24576

@@ -15,6 +15,7 @@ typedef struct
     const char *data_check; // a file in data_dir the game can't start without: tells the player instead
     bool check_rom_file;    // the launcher's file (anywhere under data_dir) instead of data_check, when it gave one
     int width, height;      // the frame, 8-bit indexed: port_framebuffer()
+    bool rgb565;            // the frame is 16-bit RGB565 big-endian instead (no palette: port_set_palette unused)
     int (*main)(int argc, char **argv); // runs the game (from app_main, the main task); returning quits to the launcher
     void (*shutdown)(void); // retro-go is switching off or leaving (RG_EVENT_SHUTDOWN): settings to keep; may be NULL
     // Resume on power-off, both or neither (NULL): is a game in progress, worth keeping for the next start; store it
@@ -30,7 +31,7 @@ typedef struct
 void byteboi_game_run(const byteboi_game_t *game); // doesn't return
 
 // What the platform provides, under these names (the ports' port.h declare them alike: a port's main.c includes both)
-uint8_t *port_framebuffer(void); // width x height, no padding
+uint8_t *port_framebuffer(void); // width x height pixels, no padding
 void port_present(void);
 void port_set_palette(const uint8_t *rgb); // 256 colours, R, G, B each 0-255
 uint32_t port_buttons(void);               // RG_KEY_*; retro-go's menus open (and block) in here

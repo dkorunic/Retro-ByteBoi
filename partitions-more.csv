@@ -1,13 +1,12 @@
 # 4 MB flash, the more-games image (build/retro-byteboi-more.bin): retro-go's launcher and native game ports, in
-# priority order OpenTyrian, Celeste, Wolfenstein 3D, Cave Story (added as each port lands), then Doom (prboom-go)
-# only if it fits: the lowest priority goes first when the flash runs out. OTA subtypes run from ota_0 without a gap
+# priority order OpenTyrian, Celeste, Wolfenstein 3D, Cave Story, then Doom (prboom-go) only if it fits: the lowest priority goes first when the flash runs out. OTA subtypes run from ota_0 without a gap
 # (IDF's bootloader picks ota[seq % count], esp_ota_set_boot_partition refuses a subtype >= the count: with a gap
 # retro-go can't start the app): each new game takes the next one, Doom renumbered to stay last. The launcher and
 # prboom-go are the same binaries as in partitions.csv's image (an ESP32 app runs from any partition; the launcher
 # hides the tabs of apps that aren't there). Launcher ota_0, otadata blank in the image: a whole flash starts the
 # launcher. tools/build.sh builds both tables' apps and places each at its offset here. Sizes: the apps' builds
-# rounded up to 64 KB, with some room (launcher 449 KB in 512, opentyrian 622 KB in 704, celeste 432 KB in 512,
-# wolf3d 733 KB in 768, prboom-go 831 KB in 896).
+# rounded up to 64 KB, with some room (launcher 454 KB in 512, opentyrian 622 KB in 704, celeste 432 KB in 512,
+# wolf3d 733 KB in 768, cavestory 574 KB in 640, prboom-go 831 KB in 896): the flash is full.
 # Name,    Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x4000,
 otadata,    data, ota,     0xd000,   0x2000,
@@ -16,4 +15,5 @@ launcher,   app,  ota_0,   0x10000,  0x80000,
 opentyrian, app,  ota_1,   0x90000,  0xb0000,
 celeste,    app,  ota_2,   0x140000, 0x80000,
 wolf3d,     app,  ota_3,   0x1c0000, 0xc0000,
-prboom-go,  app,  ota_4,   0x280000, 0xe0000,
+cavestory,  app,  ota_4,   0x280000, 0xa0000,
+prboom-go,  app,  ota_5,   0x320000, 0xe0000,

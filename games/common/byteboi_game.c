@@ -23,7 +23,7 @@
 
 static const byteboi_game_t *game;
 static rg_app_t *app;
-// The game draws into frame (internal RAM: written per pixel); a finished frame is copied to shown (PSRAM), which
+// The game draws into frame (internal RAM: written per pixel; an RGB565 one PSRAM); a finished frame is copied to shown (PSRAM), which
 // the display task sends over SPI (~30 ms) while the game draws the next one
 static rg_surface_t *frame, *shown;
 static SemaphoreHandle_t audio_mutex;
@@ -207,15 +207,21 @@ static void draw_low_battery(rg_surface_t *s)
 {
     if (!low_battery || rg_system_timer() / 500000 % 2 || s->width < 24 || s->height < 12)
         return;
-    uint8_t red = nearest_colour(s->palette, 255, 0, 0), black = nearest_colour(s->palette, 0, 0, 0);
-    uint8_t *corner = (uint8_t *)s->data + 4 * s->width + s->width - 20;
+    bool rgb = game->rgb565;
+    uint8_t red = rgb ? 0 : nearest_colour(s->palette, 255, 0, 0), black = rgb ? 0 : nearest_colour(s->palette, 0, 0, 0);
+    int corner = 4 * s->width + s->width - 20;
     for (int y = 0; y < 7; y++)
         for (int x = 0; x < 16; x++)
         {
             bool body = x < 14, nub = x >= 14 && y >= 2 && y <= 4;
             bool lit = (body && (y == 0 || y == 6 || x == 0 || x == 13)) || nub || (x >= 2 && x <= 3 && y >= 2 && y <= 4);
-            if (lit || body)
-                corner[y * s->width + x] = lit ? red : black;
+            if (!lit && !body)
+                continue;
+            int at = corner + y * s->width + x;
+            if (rgb)
+                ((uint16_t *)s->data)[at] = lit ? 0x00F8 : 0x0000; // pure red, RG_PIXEL_565_BE's byte order
+            else
+                ((uint8_t *)s->data)[at] = lit ? red : black;
         }
 }
 
@@ -232,8 +238,9 @@ void port_present(void)
     if (!last_tick)
         RG_LOGI("First frame\n");
     rg_display_sync(true); // the previous frame has gone out: shown is free
-    memcpy(shown->data, frame->data, game->width * game->height);
-    memcpy(shown->palette, frame->palette, 256 * sizeof(*frame->palette));
+    memcpy(shown->data, frame->data, game->width * game->height * (game->rgb565 ? 2 : 1));
+    if (!game->rgb565)
+        memcpy(shown->palette, frame->palette, 256 * sizeof(*frame->palette));
     draw_low_battery(shown);
     rg_display_submit(shown, 0);
     palette_pending = false; // sent with it
@@ -460,8 +467,10 @@ void byteboi_game_run(const byteboi_game_t *g)
         power_off("Battery empty: switching off", false);
     byteboi_app_power_tick = &any_power_tick; // patch 40
     audio_mutex = xSemaphoreCreateRecursiveMutex();
-    frame = rg_surface_create(game->width, game->height, RG_PIXEL_PAL565_BE, MEM_FAST);
-    shown = rg_surface_create(game->width, game->height, RG_PIXEL_PAL565_BE, MEM_SLOW);
+    // An RGB565 frame (320x240: 150 KB) can't have internal RAM: both in PSRAM
+    int format = game->rgb565 ? RG_PIXEL_565_BE : RG_PIXEL_PAL565_BE;
+    frame = rg_surface_create(game->width, game->height, format, game->rgb565 ? MEM_SLOW : MEM_FAST);
+    shown = rg_surface_create(game->width, game->height, format, MEM_SLOW);
     RG_ASSERT(audio_mutex && frame && shown, "Out of memory");
 
     rg_storage_mkdir(game->data_dir);

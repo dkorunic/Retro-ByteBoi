@@ -14,7 +14,7 @@ target_compile_options(cavestory-pc PRIVATE -m32 -g -O1 $<$<COMPILE_LANGUAGE:C>:
     $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++2b>) # C++ as ESP-IDF 5.4 builds it
 # Each function's stack frame (<object>.su): tools/smoke_test.sh checks them against the ByteBoi's main task
 target_compile_options(cavestory-pc PRIVATE -fstack-usage)
-target_link_options(cavestory-pc PRIVATE -m32 -Wl,--wrap=time)
+target_link_options(cavestory-pc PRIVATE -m32 -Wl,--wrap=time -Wl,--wrap=fopen)
 if(UNSIGNED_CHAR)
     target_compile_options(cavestory-pc PRIVATE -funsigned-char)
 endif()
