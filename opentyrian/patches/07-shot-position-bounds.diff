@@ -1,0 +1,17 @@
+Retro-ByteBoi: a weapon's next firing position stays within its 8 (the soak's UBSan: index 8 of attack[8] in
+player_shot_create, from JE_doSpecialShot). The position wrapped to 1 at the weapon's max, or above 8, tested before
+the step: a bay left at 8 by another weapon (the special weapons share theirs) whose max isn't 8 stepped to 9, and
+every [pos-1] read (attack, del, sx, sy, bx, by, sg) was past its array. Now it wraps at 8 too: the step never
+passes 8.
+
+--- a/src/shots.c
++++ b/src/shots.c
+@@ -335,7 +335,7 @@
+ 		if (shot_id == MAX_PWEAPON)
+ 			return MAX_PWEAPON;
+ 
+-		if (shotMultiPos[bay_i] == weapon->max || shotMultiPos[bay_i] > 8)
++		if (shotMultiPos[bay_i] == weapon->max || shotMultiPos[bay_i] >= 8)
+ 			shotMultiPos[bay_i] = 1;
+ 		else
+ 			shotMultiPos[bay_i]++;
