@@ -53,7 +53,7 @@ breaks off.
 
 `retro-byteboi-more.bin` (releases, and the browser installer's second button) is another whole image for the
 same flash, instead of the one above: retro-go's launcher with native game ports in place of the emulators and
-Duke Nukem 3D. Today it holds the launcher, OpenTyrian and Doom; Celeste, Wolfenstein 3D and Cave Story are being
+Duke Nukem 3D. Today it holds the launcher, OpenTyrian, Celeste and Doom; Wolfenstein 3D and Cave Story are being
 ported (Doom stays if they leave room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
 SD card works with both images, and switching back is flashing the other one.
 
@@ -66,13 +66,15 @@ roms/doom/DOOM.WAD        Doom (registered, Ultimate or shareware DOOM1.WAD)
 roms/doom/DOOM2.WAD       Doom II; also TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .zip)
 roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optional
 roms/tyrian/              Tyrian 2.1's files (the releases' tyrian-data.zip; the more-games image)
+roms/celeste/             Celeste's graphics, sounds and music (the releases' celeste-data.zip; the more-games image)
 roms/<system>/            emulator ROMs, below
 ```
 
 The ByteBoi starts in retro-go's launcher, one tab per system. A PWAD asks for its IWAD. Later power-ons go
 straight back to the last game (the launcher's "Startup" option); quitting from retro-go's menu returns to the
 launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, Tyrian's to
-`retro-go/saves/opentyrian/`, retro-go's settings to `retro-go/config/`.
+`retro-go/saves/opentyrian/`, Celeste's resume to `retro-go/saves/celeste/`, retro-go's settings to
+`retro-go/config/`.
 
 ### Duke Nukem 3D
 
@@ -95,6 +97,16 @@ from the original release). The launcher's Tyrian tab lists `tyrian.exe`: start 
 episodes; sound mono 11 kHz, the game's own OPL music. Saves and settings are the game's own (its Game Menu,
 Options). A power-off in a level resumes at the next start at the Game Menu before that level, as after a death in
 the game; at the Game Menu, there. In December it asks whether to play its Christmas version.
+
+### Celeste
+
+The more-games image's platformer: Celeste Classic, Maddy Thorson's and Noel Berry's PICO-8 game, on
+[ccleste](https://github.com/lemon32767/ccleste), its C port (see the licence note below). Each release attaches
+`celeste-data.zip`: unzip it at the card's root (it holds `roms/celeste/`; `celeste/tools/make_data.sh <dir>` makes
+the same from the submodule, converting its music for the ByteBoi). The launcher's Celeste tab lists `celeste.p8`:
+start that. PICO-8's 128x128 screen is scaled to 240x240 in the middle of the display, square pixels (retro-go's
+filter starts Off for it: its options change that); sound and music at 22 kHz. A power-off resumes at the next
+start where the game was (once; not at the title). No save slots: PICO-8's game has none.
 
 ### Emulator ROMs
 
@@ -138,16 +150,16 @@ may run out of the 4 MB of PSRAM. A WAD's `.txt` usually says what it needs: pic
 
 ## Controls
 
-| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian |
-|---|---|---|---|
-| D-pad | move, turn; menus | walk, turn; menus | fly; menus |
-| A | fire; confirm | fire; confirm | fire; confirm |
-| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks |
-| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm |
-| C + A | next weapon | next weapon | |
-| C + Down, C + Left/Right | | use the inventory item, choose it | |
-| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu |
-| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options |
+| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian | Celeste |
+|---|---|---|---|---|
+| D-pad | move, turn; menus | walk, turn; menus | fly; menus | move; aim the dash |
+| A | fire; confirm | fire; confirm | fire; confirm | jump; start |
+| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks | dash; start |
+| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm | pause |
+| C + A | next weapon | next weapon | | |
+| C + Down, C + Left/Right | | use the inventory item, choose it | | |
+| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu | held: retro-go menu |
+| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options | retro-go options |
 
 In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION. Duke's saves are named
 after their level (no keyboard).
@@ -156,7 +168,8 @@ after their level (no keyboard).
 
 - ByteBoi v1.0 (another display; buttons on an I/O expander): the firmware switches off at once.
 - Multiplayer: built without networking.
-- retro-go's save states in Doom, Duke and Tyrian: use the games' own save slots.
+- retro-go's save states in Doom, Duke, Tyrian and Celeste: use the games' own save slots (Celeste: the resume
+  after a power-off).
 - Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
   RAM is written).
 
@@ -173,3 +186,9 @@ GRP are not included: use your own copies (or [Freedoom](https://freedoom.github
 2.1's data was made freeware by its authors (2004; OpenTyrian's own releases include it): not in this
 repository, attached to the releases without the DOS tools. Its `license.doc` and `file_id.diz` are the 1995
 commercial release's, left in that zip: they say copying is prohibited, which the freeware release superseded.
+
+**Celeste: no licence.** Celeste Classic is Maddy Thorson's and Noel Berry's. [ccleste](https://github.com/lemon32767/ccleste),
+the C port the `celeste` app is built on (`celeste/upstream`, a submodule), publishes no licence: its author grants
+no permission to copy, change or distribute it, and the game's graphics, sounds and music in it (which
+`celeste-data.zip` repackages) are the original game's. They are in this repository's firmware image and releases
+regardless, by the maintainer's choice; anyone redistributing them does so without a licence from their authors.
