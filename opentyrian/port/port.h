@@ -32,10 +32,10 @@ void port_sleep_us(int us);
 void port_game_loop(void);
 
 // saves.c, files that survive a power cut (patch 02, file.c's userFileOpen and fileClose): written to <name>.tmp
-// (create), put in place whole (commit: closes it; false if anything failed, the old file then left as it was);
-// recover before reading <name>.
+// (create), put in place whole (commit: closes it; false if anything failed or the writer says it isn't whole, the
+// old file then left as it was); recover before reading <name>.
 FILE *port_save_create(const char *name);
-bool port_save_commit(FILE *f, const char *name);
+bool port_save_commit(FILE *f, const char *name, bool whole);
 void port_save_recover(const char *name);
 
 // resume.c: a game in progress kept across a power-off. Where the game is (set in the game's code, patch 06): in a level or
@@ -45,6 +45,7 @@ enum { PORT_AT_TITLE, PORT_AT_MENU, PORT_IN_LEVEL };
 extern int port_where;
 bool port_game_in_progress(void);
 bool port_resume_store(void);
+void port_menu_settle(void); // patch 06, game_menu.c: the shop's item list as left unbought
 int port_resume_take(void);
 
 // Provided by port/ for the platform: after blocking for a while (its own menus), so the game doesn't catch up on
@@ -52,7 +53,8 @@ int port_resume_take(void);
 void port_skip_time(void);
 
 // Sound: the platform starts its output at PORT_AUDIO_RATE, then calls port_audio_mix() (port/sdl.c) for each buffer,
-// from its own thread, under port_audio_lock (recursive; the game takes it around changes to the voices and music).
+// from its own thread, under port_audio_lock (recursive; the game takes it around changes to the voices and music;
+// port_audio_start/stop are called under it).
 void port_audio_start(int sample_rate);
 void port_audio_stop(void);
 void port_audio_lock(void);

@@ -27,12 +27,12 @@ FILE *port_save_create(const char *name)
     return fopen(tmp, "wb");
 }
 
-bool port_save_commit(FILE *f, const char *name)
+bool port_save_commit(FILE *f, const char *name, bool whole)
 {
     char tmp[NAME_MAX_LEN], bak[NAME_MAX_LEN];
     snprintf(tmp, sizeof(tmp), "%s.tmp", name); // fits: port_save_create checked
     snprintf(bak, sizeof(bak), "%s.bak", name);
-    bool ok = !ferror(f); // a full card shows here
+    bool ok = whole && !ferror(f); // a full card shows here; file.c's own failures (a seek, a flush) in whole
     ok = fclose(f) == 0 && ok;
     port_save_recover(name); // a .bak is now stale, or the only copy, put back as <name>
     remove(bak);

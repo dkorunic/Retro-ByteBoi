@@ -4,14 +4,17 @@
 # sessions on Tyrian 2.1 (tools/get_data.sh), on a virtual clock whose time() starts at 2000-01-01 (runs repeat).
 #   stack        no function's stack frame over 16 KB (the device's main task has 24; patch 05)
 #   opl          the OPL synth (tools/opl_test.c) at 11025 Hz: every block's highest note with vibrato (patch 03)
+#   file         a user file whose writing failed part way keeps the old one (tools/file_test.c, patch 02)
 #   title        the title menu shown, its music mixed
 #   held-across  A held from the title into the next menu selects once (a tap and a hold end on the same screen)
 #   play         a new game (full game, episode 1, normal), the first level: moving, firing, the sidekicks, its menu
+#   menu-kept    C+B (Escape) released B first: the C still held is no Return in the menu it opened (port/input.c)
 #   save-load    saved to slot 1 from the Game Menu, loaded back from the title: the same Game Menu
 #   cut-bak      a power cut between a save's renames (only tyrian.sav.bak): the save loads (patch 02)
 #   cut-tmp      a cut while writing (a partial tyrian.sav.tmp beside tyrian.sav): the save loads, the .tmp unread
 #   power        a power-off in a level resumes once at the next start (the Game Menu before it, as the game's death);
 #                at the Game Menu, there; at the title, nothing (port/resume.c, patch 06)
+#   power-shop   a power-off in the shop's item list resumes the game as before the shop (no free item)
 #   soak         SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
 #                time, printed: SOAK_SEED=<n> repeats a run); a session the game's own Quit ends runs again for the
 #                time left
@@ -43,6 +46,14 @@ gcc -m32 -std=gnu17 -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -I"$RO
 	"$ROOT/tools/opl_test.c" "$B/opentyrian-src/src/opl.c" -lm -o "$B/opentyrian-pc-$VARIANT/opl_test" &&
 	"$B/opentyrian-pc-$VARIANT/opl_test" || fail "opl: the synth at 11025 Hz"
 echo "ok   opl: high notes with vibrato"
+
+# A user file whose writing failed part way keeps the old one (patch 02)
+mkdir -p "$B/opentyrian-pc-$VARIANT/file_test.d" && rm -rf "$B/opentyrian-pc-$VARIANT/file_test.d"/* &&
+	gcc -m32 -std=gnu17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$ROOT/port" \
+	-I"$B/opentyrian-src/src" "$ROOT/tools/file_test.c" "$B/opentyrian-src/src/file.c" "$ROOT/port/saves.c" -o "$B/opentyrian-pc-$VARIANT/file_test" &&
+	ASAN_OPTIONS=detect_leaks=0 "$B/opentyrian-pc-$VARIANT/file_test" "$B/opentyrian-pc-$VARIANT/file_test.d" ||
+	fail "file: a failed write put in place"
+echo "ok   file: a failed write leaves the old file"
 
 RUN=$(mktemp -d)
 trap 'rm -rf "$RUN"' EXIT
@@ -77,6 +88,8 @@ echo "ok   held-across: one selection"
 
 # Menus: title A (Start New Game), A (1 Player Full Game), A (Episode 1), A (Normal): the Game Menu
 NEW_GAME="300 2:A 90 2:A 90 2:A 90 2:A 150"
+# Game Menu: DOWN x4 is Play Next Level, A the map's first place: in the level
+PLAY_LEVEL="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300"
 # Game Menu: DOWN x4 is Play Next Level, A the map's first place (the level); its menu: MENU, DOWN x4 Return to Game
 run "$NEW_GAME 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300 state:level
 	60:UP+A 60:LEFT+A 60:RIGHT+A+B 30:DOWN+B 2:C 60 state:played
@@ -86,6 +99,12 @@ run "$NEW_GAME 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300 state:leve
 level_audio=$(field level audio) played_audio=$(field played audio)
 [ "${played_audio%%/*}" -gt "${level_audio%%/*}" ] || fail "play: no sound while playing"
 echo "ok   play: the first level, its menu"
+
+# C+B (MENU, Escape) released B first: the C left held is no Return in the menu Escape opened, until released
+run "$NEW_GAME $PLAY_LEVEL 30:MENU 90 state:menu-ref end"
+run "$NEW_GAME $PLAY_LEVEL 30:MENU 30:C 60 state:menu-kept end"
+[ "$(field menu-kept screen)" = "$(field menu-ref screen)" ] || fail "menu-kept: C left from C+B acted in the menu ($(field menu-kept screen), not $(field menu-ref screen))"
+echo "ok   menu-kept: C held from C+B ignored"
 
 # Game Menu: DOWN x3 Options, A, DOWN Save, A, A slot 1, C (Return) saves under the name shown (none)
 SAVE="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:DOWN 15 2:A 90 2:A 90 2:C 90"
@@ -115,7 +134,6 @@ echo "ok   cut-tmp: the partial .tmp left unread"
 # A power-off in a level (port/resume.c, patch 06): the next start resumes it once, as the game's own death does, at
 # the Game Menu before the level as at its start; the start after that shows the title. At the Game Menu: saved and
 # resumed there. At the title: nothing to resume.
-PLAY_LEVEL="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300"
 run "$NEW_GAME $PLAY_LEVEL 60:UP+A power"
 run "300 state:resumed end"
 run "300 state:after end"
@@ -130,6 +148,13 @@ run "300 power"
 [ "$(field after screen)" = $TITLE_SCREEN ] || fail "power: the start after the resume shows $(field after screen), not the title"
 [ "$(field resumed-menu screen)" = "$(field menu screen)" ] || fail "power: resumed from the Game Menu $(field resumed-menu screen)"
 echo "ok   power: a level and the Game Menu resumed once, the title not"
+
+# A power-off in the shop's item list (Upgrade Ship, A on Ship Type, the cursor moved): the resume has the ship and
+# cash of before, as leaving the list without buying (the highlighted item is worn on approval only)
+run "$NEW_GAME 2:DOWN 15 2:DOWN 15 2:A 90 2:A 90 2:DOWN 30 2:DOWN 30 power"
+run "300 state:resumed-shop end"
+[ "$(field resumed-shop screen)" = "$(field menu screen)" ] || fail "power-shop: resumed $(field resumed-shop screen), not the Game Menu as before the shop $(field menu screen)"
+echo "ok   power-shop: the item list left unbought"
 
 # The soak: random buttons from the title, menus included; the game's Quit ends a session early: go on for the rest
 echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"

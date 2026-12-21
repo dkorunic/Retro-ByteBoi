@@ -40,8 +40,10 @@ bool port_resume_store(void)
 {
     if (!port_game_in_progress())
         return false;
-    if (port_where == PORT_AT_MENU)
+    if (port_where == PORT_AT_MENU) {
+        port_menu_settle();
         JE_saveGame(resume_slot(), "LAST LEVEL    ");
+    }
     char text[8];
     snprintf(text, sizeof(text), "%d\n", resume_slot());
     bool ok = write_record(text);

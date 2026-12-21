@@ -49,7 +49,7 @@ Doom's scheme), a cut's .bak put back before every read (port_save_recover). fop
 +	int result;
 +	if (file->commitPath != NULL)  // Retro-ByteBoi: userFileOpen's written file into place
 +	{
-+		result = port_save_commit(file->f, file->commitPath) ? 0 : EOF;
++		result = port_save_commit(file->f, file->commitPath, !file->error) ? 0 : EOF;  // half written: the old stays
 +		free(file->commitPath);
 +		file->commitPath = NULL;
 +	}

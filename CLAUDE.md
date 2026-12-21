@@ -383,19 +383,22 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   `exe`: `tyrian.exe` its one entry). `port/SDL.h`/`sdl.c` stand in for the SDL2 it uses (8-bit surfaces, events,
   an audio device pulled by the platform, `SDL_GetTicks64` minus `port_skip_time`'s skipped time); `port/video.c`
   replaces video.c and the scalers (the 320x200 frame to `port_framebuffer`); buttons are SDL key events
-  (`port/input.c`: A Space fire, B LCtrl+LAlt sidekicks, C Return, MENU Escape). Data via `-t <dir>`, saves and
+  (`port/input.c`: A Space fire, B LCtrl+LAlt sidekicks, C Return, MENU Escape; a virtual key's sources held after
+  it are ignored until released, as Duke's: the smoke test's `menu-kept`). `SDL_PauseAudioDevice`/`Close` change
+  the device under the audio lock (the PC aborts otherwise). Data via `-t <dir>`, saves and
   settings via `XDG_CONFIG_HOME` (file.c's own lookup: `saves/opentyrian`). `games/common/byteboi_game.c` is Duke's
   main.c made generic (`byteboi_game_t`: name, data dir and a file to check, frame size, main, shutdown, resume
   hooks): frame/shown surfaces, palette resend, battery icon, MENU hold, options' Auto sleep, power, the sound task
   (4 KB: Tyrian's mixer left 0.8 KB of 3) repeating 11025 Hz frames for the DAC, `__wrap_exit`; Duke keeps its own
   copy. Main task 24 KB (`opentyrian/sdkconfig.defaults`: esp-emu's 5.3 KB + JE_playCredits' 8.8 KB frame + 8 KB);
   statics (0.56 MB) to PSRAM (`components/opentyrian/linker.lf`). Patches: 01 help text bounds (ASan), 02 power-safe
-  user files (`userFileOpen`/`fileClose` through `port_save_create`/`commit`/`recover`), 03 OPL vibrato in 64 bits
+  user files (`userFileOpen`/`fileClose` through `port_save_create`/`commit`/`recover`; a `File.error` keeps the old
+  file: `tools/file_test.c`), 03 OPL vibrato in 64 bits
   (overflowed at 11025 Hz; `tools/opl_test.c`), 04 OPL `BLOCKBUF_SIZE` 128 (6 KB of blocks overflowed the sound
   task; output identical), 05 JE_loadMap's 76 KB of buffers static (a `movsp` frame: an `entry`-only scan misses
   those; the smoke test checks `-fstack-usage` for frames over 16 KB), 06 resume: `port_where` (title, Game Menu, in
   a level once its start saved "LAST LEVEL", slot 11/22); a power-off stores that slot (saving it first at the Game
-  Menu) plus `resume.txt`, emptied (no user-file remove) before the next start loads it as the title's Load Game:
+  Menu, the shop's item list left unbought: `port_menu_settle`, game_menu.c) plus `resume.txt`, emptied (no user-file remove) before the next start loads it as the title's Load Game:
   the Game Menu before the level, as a death. PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
   (2000-01-01 on the virtual clock: the RNG seed and December's Christmas prompt); the emu cards carry
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
