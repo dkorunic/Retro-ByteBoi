@@ -7,7 +7,9 @@ the mixer the next as one finishes (OrgBufferFinished, under the audio lock), no
 float, not double (the ESP32's FPU is single precision; double is libgcc's soft-float per operation). Songs
 up to 1024 notes a track (the longest is 593; 5000 kept 640 KB of notes), 16 chunks a channel (181: 81 KB).
 sslib's lock count is gone: the port's lock is recursive, and a count shared unlocked by the game and the
-mixer's callbacks could let the game skip the lock.
+mixer's callbacks could let the game skip the lock. A drum's
+end stops its synthesis at the last sample, not one past it (upstream read the next: float's rounding of
+the drum's sample count lands there).
 
 --- a/sound/org.cpp
 +++ b/sound/org.cpp
@@ -244,7 +246,20 @@ mixer's callbacks could let the game skip the lock.
  int i;
  
  	volume_ratio = chan->master_volume_ratio;
-@@ -899,16 +909,6 @@
+@@ -885,9 +895,10 @@
+ 		chan->samples_so_far++;
+ 		
+ 		chan->phaseacc += chan->sample_inc;
+-		if ((int)chan->phaseacc > drumtable[wave].nsamples)
++		if ((int)chan->phaseacc >= drumtable[wave].nsamples)	// (the next read would be past the end)
+ 		{
+-			staterr(" **ERROR-phaseacc ran over end of drumsample %.2f %d", chan->phaseacc, drumtable[wave].nsamples);
++			if ((int)chan->phaseacc > drumtable[wave].nsamples)	// (at it: float's rounding of drum_open's count)
++				staterr(" **ERROR-phaseacc ran over end of drumsample %.2f %d", chan->phaseacc, drumtable[wave].nsamples);
+ 			break;
+ 		}
+ 	}
+@@ -899,16 +910,6 @@
  	if (!song.playing)
  		return;
  	

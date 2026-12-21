@@ -10,11 +10,12 @@ int nx_main(int argc, char *argv[]); // main.cpp's main (patch 01)
 
 static const char *data_dir = ".", *save_dir = ".";
 
-// The save directory's: settings.dat and the profiles (profile.dat, profile2.dat ...)
+// The save directory's: settings.dat, the profiles (profile.dat, profile2.dat ...) and resume.dat (resume.cpp)
 static bool is_save(const char *name)
 {
     size_t n = strlen(name);
-    return !strcmp(name, "settings.dat") || (!strncmp(name, "profile", 7) && n > 11 && !strcmp(name + n - 4, ".dat"));
+    return !strcmp(name, "settings.dat") || !strcmp(name, "resume.dat") ||
+           (!strncmp(name, "profile", 7) && n >= 11 && !strcmp(name + n - 4, ".dat"));
 }
 
 extern "C" const char *port_path(const char *name)
@@ -30,7 +31,10 @@ extern "C" const char *port_path(const char *name)
 
 FILE *fileopen(const char *fname, const char *mode)
 {
-    return fopen(port_path(fname), mode);
+    const char *path = port_path(fname);
+    if (mode[0] == 'r' && is_save(fname[0] == '.' && fname[1] == '/' ? fname + 2 : fname))
+        port_save_recover(path); // a cut between a save's renames left only its .bak (patch 06)
+    return fopen(path, mode);
 }
 
 extern "C" int cavestory_main(const char *data, const char *saves)
