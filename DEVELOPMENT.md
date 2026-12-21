@@ -15,8 +15,9 @@ tools/build.sh                        # -> build/retro-byteboi.bin and build/ret
 
 - `retro-go/`: git submodule, left untouched. `tools/build.sh` copies it to `build/retro-go/`, adds the
   `target/byteboi-2` target and applies `patches/*.diff` in order without fuzz (a patch that no longer fits fails
-  the build), adds our `duke3d`, `opentyrian` and `celeste` apps, then builds the apps `partitions.csv` and
-  `partitions-more.csv` list (`launcher`, `retro-core`, `prboom-go`, `gwenesis`, `duke3d`; `opentyrian`, `celeste`) and a bootloader with retro-go's `rg_tool.py` and merges them with
+  the build), adds our `duke3d`, `opentyrian`, `celeste` and `wolf3d` apps, then builds the apps `partitions.csv` and
+  `partitions-more.csv` list (`launcher`, `retro-core`, `prboom-go`, `gwenesis`, `duke3d`; `opentyrian`, `celeste`,
+  `wolf3d`) and a bootloader with retro-go's `rg_tool.py` and merges them with
   `partitions.csv`, each app at its partition's offset (the build fails when one outgrows its partition).
 - `chocolate_duke3D/`: git submodule, left untouched; `duke3d/`: the Duke Nukem 3D app, its platform layer
   (`duke3d/port/`) on retro-go (`duke3d/main/main.c`) and `duke3d/patches/*.diff`, applied the same way.
@@ -27,6 +28,9 @@ tools/build.sh                        # -> build/retro-byteboi.bin and build/ret
 - `celeste/upstream/`: git submodule (ccleste, Celeste Classic's C port), left untouched; `celeste/`: the more-games
   image's Celeste app, its platform layer (`celeste/port/`: the PICO-8 calls ccleste makes, in place of its SDL
   front end) and `celeste/patches/*.diff`.
+- `wolf3d/upstream/`: git submodule (Intenseflow, Fabian Greffrath's Wolf4SDL), left untouched; `wolf3d/`: the
+  more-games image's Wolfenstein 3D app, its platform layer (`wolf3d/port/`: a stand-in for the SDL3 it uses, its
+  OPL3 on Doom's DOSBox synth) and `wolf3d/patches/*.diff`.
 - `target/byteboi-2/`: the retro-go target (pins and settings from CircuitMess's ByteBoi-Library).
 
 ## First test on a device
@@ -86,6 +90,9 @@ opentyrian/tools/make_launcher_images.py        # redraws opentyrian/launcher/*.
 celeste/tools/make_data.sh <dir>                # -> <dir>/roms/celeste and <dir>/celeste-data.zip (music converted)
 celeste/tools/smoke_test.sh                     # under a minute: Celeste under ASan/UBSan
 celeste/tools/make_launcher_images.py           # redraws celeste/launcher/*.png, the Celeste tab (Pillow, DejaVu)
+wolf3d/tools/make_data.sh <dir>                 # -> <dir>/roms/wolf3d and <dir>/wolf3d-shareware.zip (id's 1.4 shareware; curl, 7z)
+wolf3d/tools/smoke_test.sh                      # ~8 minutes: Wolfenstein 3D under ASan/UBSan (g++-multilib)
+wolf3d/tools/make_launcher_images.py            # redraws wolf3d/launcher/*.png, the Wolfenstein 3D tab (Pillow, DejaVu)
 ```
 
 Doom's smoke test plays each IWAD's attract loop until every demo has played to its end (11 and 5 minutes of
@@ -123,11 +130,20 @@ task's), a button held from the title into the first room, moving, jumping and d
 pause, C left held from C+B, the power-off resumed once with the very frame it showed (none at the title), a resume
 file of another build refused, and both power cuts on it.
 
+Wolfenstein 3D's smoke test likewise (`wolf3d/tools/pc/pc_platform.c`, the shareware `wolf3d/tools/make_data.sh`
+writes into `build/wolf3d-data`; C++ built 32-bit, so `g++-multilib`): the stack frames, the title past the
+signon's key and its music, no data (upstream's message), the attract demo and the memory it uses, the shareware
+picked beside an incomplete second set, a new game walked and fired in, the PC speaker's sounds, the menu kept open
+by C left held from C+B, C held into the level opening no door, the next weapon, a save loaded back, both power cuts
+on it, no Save Game after a lost game, the power-off resumed once (none at the title) and resume files of another
+build or another data set refused.
+
 The smoke tests end with a soak: 2 hours of game time (`SOAK_MINUTES`; Doom's for each IWAD) of the ByteBoi's
 buttons pressed at random, menus included, with a random map and skill every 2 minutes in Doom. A run that quits
 from the game's own menu ends early; the next run starts with the time that is left. The seed is printed, and
-`SOAK_SEED=<n>` repeats a run. On the virtual clock that is about 12 minutes of a PC for Doom's two IWADs, 8 for
-Duke, 1 for Tyrian and under 1 for Celeste.
+`SOAK_SEED=<n>` repeats a run (Wolfenstein 3D's prints each run's seed). On the virtual clock that is about 12
+minutes of a PC for Doom's two IWADs, 8 for Duke, 1 for Tyrian, under 1 for Celeste and 8 for
+Wolfenstein 3D.
 `tools/soak_forever.sh` runs both smoke tests again and again on new seeds for as long as you leave it: Duke one
 run at a time, with `DOOM_WORKERS` (4) Doom loops alongside. A loop stops at its first failure and keeps that run's
 log; `build/soak/summary` has a line per run and the `SOAK_SEED` that repeats a failure.
@@ -142,18 +158,20 @@ Duke's comes from the full game (Plutonium Pak 1.4 or Atomic Edition): the share
 [esp-emu](https://github.com/espressif/esp-emulator), Espressif's ESP32 emulator: the chip's ROM, the bootloader
 and the apps as flashed, with an SD card image. Three runs on the main image, each as another revision (its eFuses): the launcher as
 a v1.1 (SD card on SPI), Doom on Freedoom as a v2.6 (SDMMC) playing its title demo, Duke Nukem 3D's shareware as a
-v2.0 (SPI) up to its title and music; and six on the more-games image: its launcher as a v2.6 with a card last
+v2.0 (SPI) up to its title and music; and eight on the more-games image: its launcher as a v2.6 with a card last
 used with the main image (its `boot.json` naming Duke, which isn't there: the launcher must stay up, without Duke's
 tab, with Tyrian's), OpenTyrian with Tyrian's data as a v2.6 up to its title, music and then its demo (a level: the
 run is 150 s longer, the title waits 30 s), OpenTyrian without its data as a v2.0 (it says so), Celeste with its
-data as a v2.0 up to its title and music, Celeste without its data as a v2.6, and Doom from that image's partition
-as a v2.0. Every card's `retro-go/cache/clock.bin` sets mid-June (esp-emu's clock has the host's
+data as a v2.0 up to its title and music, Celeste without its data as a v2.6, Wolfenstein 3D's shareware as a v2.0
+up to its signon (which waits for a key), Wolfenstein 3D without its data as a v2.6, and Doom from that image's
+partition as a v2.0; the more-games launcher run also opens on Wolfenstein 3D's tab, whose 10 files must make one
+entry. Every card's `retro-go/cache/clock.bin` sets mid-June (esp-emu's clock has the host's
 date, and December would stop Tyrian at its Christmas question). A run fails on a crash, a reboot, an error in the log, a missing step, or
 less than 2 KB of the game's stack left (768 bytes for the other tasks). It runs in an ESP-IDF shell:
 
 ```shell
 tools/get_esp_emu.sh    # esp-emu 1.5.0 into build/esp-emu (Linux x86_64, SHA-256 checked)
-tools/emu_test.sh       # ~12 minutes; needs the WAD, the GRP, Tyrian's and Celeste's data above; ONLY="<run> ..." for some
+tools/emu_test.sh       # ~13 minutes; needs the WAD, the GRP, Tyrian's, Celeste's and Wolfenstein 3D's data above; ONLY="<run> ..." for some
 ```
 
 The emulator doesn't model the timing of the ESP32's caches, flash or SPI bus, so its frame rates say nothing
@@ -161,10 +179,11 @@ about the device's; the screen, the buttons and the speaker aren't emulated eith
 
 ## CI and the browser installer
 
-CI (`.github/workflows/build.yml`) runs the smoke tests (Doom's, Duke's, Tyrian's, Celeste's) on every push and pull request,
+CI (`.github/workflows/build.yml`) runs the smoke tests (Doom's, Duke's, Tyrian's, Celeste's, Wolfenstein 3D's) on every push and pull request,
 then builds the firmware with `tools/build.sh` in the `espressif/idf:v5.4.1` image and boots it in the emulator
 (`tools/emu_test.sh`); on `v*` tags it attaches `retro-byteboi.bin`, `retro-byteboi-more.bin` and
-`tyrian-data.zip` (`opentyrian/tools/make_data.sh`) and `celeste-data.zip` (`celeste/tools/make_data.sh`) to a release and deploys the browser
+`tyrian-data.zip` (`opentyrian/tools/make_data.sh`), `celeste-data.zip` (`celeste/tools/make_data.sh`) and
+`wolf3d-shareware.zip` (`wolf3d/tools/make_data.sh`) to a release and deploys the browser
 installer to GitHub Pages. `web/build.sh <dir> <retro-byteboi.bin> <retro-byteboi-more.bin> <version>` assembles
 that site (the page, both whole images with a manifest each, ESP Web Tools
 from npm checked against a pinned hash). Pages must be set to "GitHub Actions" and the `github-pages` environment

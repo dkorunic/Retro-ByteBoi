@@ -6,10 +6,10 @@ Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
 apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch, PC Engine and ColecoVision, patch 24) and
 our own `duke3d` app (Chocolate Duke3D, `duke3d/`); and a second image, the more-games one, with our `opentyrian`
-(`opentyrian/`) and `celeste` (`celeste/`) apps on the shared ByteBoi platform `games/common/`. Our patches are Doom's and the shared target's; the emulators are
+(`opentyrian/`), `celeste` (`celeste/`) and `wolf3d` (`wolf3d/`) apps on the shared ByteBoi platform `games/common/`. Our patches are Doom's and the shared target's; the emulators are
 stock but for gnuboy's SRAM save (41) and gwenesis's speed (48-51). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
 the emulators' ROM folders, BIOS files) and controls, briefly; DEVELOPMENT.md building, testing (PC, esp-emu, the
-first device test), performance and CI; PATCHES.md what each patch (Doom's, Duke's, Tyrian's and Celeste's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
+first device test), performance and CI; PATCHES.md what each patch (Doom's, Duke's, Tyrian's, Celeste's and Wolf's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
 
 ## Commands
@@ -32,7 +32,7 @@ duke3d/tools/make_launcher_images.py  # redraws duke3d/launcher/*.png, the launc
 duke3d/tools/smoke_test.sh            # PC, ASan/UBSan, ~9 min: title, new game, walk, fire, save, load, sound, music, power-off + resume, cut saves, other GRP's record, menu quit, 120 min soak
 idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
-tools/emu_test.sh [secs]              # the built images in esp-emu, ~10 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Tyrian v2.6 to its demo (+150 s), Tyrian without data v2.0, Celeste v2.0, Celeste without data v2.6, Doom v2.0; ONLY="<runs>", KEEP=<dir>
+tools/emu_test.sh [secs]              # the built images in esp-emu, ~13 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Tyrian v2.6 to its demo (+150 s), Tyrian without data v2.0, Celeste v2.0, Celeste without data v2.6, Wolf3D v2.0 to its signon, Wolf3D without data v2.6, Doom v2.0; ONLY="<runs>", KEEP=<dir>
 opentyrian/tools/get_data.sh          # Tyrian 2.1 (freeware) into opentyrian/data/ (SHA-256 checked)
 opentyrian/tools/smoke_test.sh        # PC, ASan/UBSan, ~2 min: stack frames, OPL vibrato, title, play, save/load, cut saves, power/resume, 120 min soak
 opentyrian/tools/make_data.sh <dir>   # tyrian-data.zip (roms/tyrian, no DOS tools; the release attaches it)
@@ -40,6 +40,9 @@ opentyrian/tools/make_launcher_images.py  # redraws opentyrian/launcher/*.png, t
 celeste/tools/make_data.sh <dir>      # <dir>/roms/celeste + celeste-data.zip: ccleste's data, its Ogg music to raw PCM (stb_vorbis, pinned, SHA-256)
 celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, held keys, play, pause, power/resume, stale resume, cut saves, 120 min soak
 celeste/tools/make_launcher_images.py # redraws celeste/launcher/*.png, the Celeste tab (our own art)
+wolf3d/tools/make_data.sh <dir>       # <dir>/roms/wolf3d + wolf3d-shareware.zip: id's 1.4 shareware (curl, 7z; SHA-256 checked)
+wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, held keys, next weapon, save/load, cut saves, game over, power/resume, stale/other-set resume, 120 min soak
+wolf3d/tools/make_launcher_images.py  # redraws wolf3d/launcher/*.png, the Wolfenstein 3D tab (our own art)
 tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
 
@@ -142,8 +145,9 @@ symbols/strings for what a change is meant to do.
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others.
   The more-games image (`partitions-more.csv`, `build/retro-byteboi-more.bin`; design in
   `docs/superpowers/specs/2026-12-20-more-games-image-design.md`): launcher, then in priority order OpenTyrian,
-  Celeste, Wolf3D, Cave Story (ports to come), Doom last only if it fits: opentyrian ota_1 (0xb0000, 635 KB),
-  celeste ota_2 (0x80000, 431 KB), prboom-go ota_3. The same launcher and prboom-go binaries
+  Celeste, Wolf3D, Cave Story (port to come), Doom last only if it fits: opentyrian ota_1 (0xb0000, 622 KB),
+  celeste ota_2 (0x80000, 432 KB), wolf3d ota_3 (0xc0000, 733 KB), prboom-go ota_4 (0xe0000 at 0x280000; 640 KB
+  free above it). The same launcher and prboom-go binaries
   (an app runs from any partition; the launcher hides tabs whose partition is missing). OTA subtypes must run from
   ota_0 without a gap (IDF's bootloader picks `ota[seq % count]`, `esp_ota_set_boot_partition` refuses a subtype
   >= the count: esp-emu's more-doom run booted the launcher with Doom at ota_5): a new app takes the next one. retro-go switches apps through otadata and keeps booting the last one
@@ -423,6 +427,29 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   clouds/particles, draws nothing while `freeze`) in `saves/celeste/resume.sav`, removed before use; its version word
   is FNV-1a of `port_build_id()` (the device: ELF SHA-256; the state holds a text pointer) xor the state size.
   Statics (79 KB) to PSRAM (linker.lf); main task 12 KB (esp-emu's title: 3.9 KB used). Untested on a device.
+- Wolfenstein 3D (`wolf3d/`, more-games image, ours, on the `wolf3d/upstream` submodule: Intenseflow, Fabian
+  Greffrath's Wolf4SDL, C++ on SDL3; id's licence or GPL v2): Tyrian's layout (`tools/patch_wolf3d.sh`, patch 55's
+  row and tab: `roms/wolf3d`, whole names `vswap.wl1 ... vswap.sdm`: patch 55 matches a token with a dot against the
+  whole name, the field 64 bytes). `port/SDL3/` stands in for SDL3 (`port/sdl.c`: 8-bit surfaces, the screen surface
+  copied to `port_framebuffer` at `SDL_UpdateTexture`, one audio stream pulled by the platform, its mutex
+  `port_audio_lock`; `port/input.c`: key events, C Space+Return, C+A KEYD_MWHEELDOWN, C+B Escape, a virtual key's
+  held sources ignored); `port/opl3.c` puts Nuked OPL3's interface on prboom-go's dbopl (src/opl3 left out). main.c:
+  `--datadir`, `--game <the launcher file's extension>`, `--configdir saves/wolf3d`, `--res 320 200`, `--samplerate
+  22050`; `check_rom_file` (games/common: the launcher's file is the data check, else VSWAP.WL1); the shutdown writes
+  the settings (`port_write_config`). Patches: 01 `--datadir`, 02 digitized sounds mixed in place (the up-front S16
+  stereo copy was 1.86 MB), 03 power-safe savegames, 04 resume hooks (`port_game_loop` atop PlayLoop's frame,
+  `port_game_start` atop DemoLoop: loads, binds next weapon), 05 `SD_StopSound` before `CA_LoadAllSounds` frees the
+  AdLib chunks (the mixer read a freed one), 06 PC speaker data at the file's offset 6 (PCSound's padding put it at
+  8: 2 bytes past every sound), under the audio lock, 07 Save Game off when the menu opens out of a game (a lost
+  game's save: weapon -1, a NULL latch), 08 signon pictures const (125 KB of `.data` in internal DRAM). Resume
+  (`port/resume.cpp`): magic + FNV-1a over `port_build_id()` and `extension`, then `SaveTheGame`; read whole, removed,
+  loaded from memory (`fmemopen`: FatFs frees a removed open file's clusters); in progress = `ingame &&
+  !demoplayback && playstate == ex_stillplaying` (true in a menu opened from the level, which blocks PlayLoop: the
+  power-off waits 15 s, then goes without). The signon's "Press a key" waits forever (esp-emu's run ends there).
+  Statics to PSRAM, wl_draw.cpp's code to IRAM (`noflash_text`, 14 KB; IRAM 37 KB left), main task 24 KB (guessed:
+  esp-emu only reaches the signon; the PC's frames are under 16 KB). PC: Celeste's harness in C++; the soak's runs
+  print their seeds (the game's Quit is in reach: many short runs). E1L1's first shot brings the guard behind the
+  door, who kills in about a second. Untested on a device.
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
@@ -437,11 +464,13 @@ itself is 320x240.
 
 ## CI and the browser installer
 
-- `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib` for `-m32`), firmware job
+- `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib`, `g++-multilib` for `-m32` and
+  `p7zip-full` for Wolf's shareware), firmware job
   (`tools/build.sh` in a digest-pinned `espressif/idf:v5.4.1` container, which lacks `rsync`/`patch` until
-  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`, `zip`, `gcc` and the
-  celeste submodule for its data), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin` and
-  `retro-byteboi-more.bin`, whole images at 0x0, also for updates, `tyrian-data.zip` and `celeste-data.zip`) and a GitHub Pages job. Actions are pinned to commit SHAs
+  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`, `zip`, `gcc`,
+  `p7zip-full` and the celeste submodule for its data), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin` and
+  `retro-byteboi-more.bin`, whole images at 0x0, also for updates, `tyrian-data.zip`, `celeste-data.zip` and
+  `wolf3d-shareware.zip`) and a GitHub Pages job. Actions are pinned to commit SHAs
   (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
   Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
 - `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0
