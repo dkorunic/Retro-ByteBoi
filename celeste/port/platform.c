@@ -265,6 +265,14 @@ static int pico8(CELESTE_P8_CALLBACK_TYPE call, ...)
     return ret;
 }
 
+void platform_camera(int32_t *x, int32_t *y, bool set)
+{
+    if (set)
+        camera_x = *x, camera_y = *y;
+    else
+        *x = camera_x, *y = camera_y;
+}
+
 static int64_t next_frame_us; // when the next frame is due
 void port_skip_time(void) { next_frame_us = 0; }
 
@@ -302,17 +310,20 @@ int celeste_main(int argc, char **argv)
     Celeste_P8_set_call_func(pico8);
     Celeste_P8_set_rndseed((unsigned)time(NULL) + (unsigned)(port_time_us() / 1000));
     Celeste_P8_init();
+    bool resumed = resume_take(argc > 2 ? argv[2] : ".");
     printf("Celeste: ready\n");
 
     bool paused = false;
     while (1)
     {
-        if (read_buttons())
+        if (resumed) // the frame as it was at the power-off first, then on from the state stored after it
+            resumed = false;
+        else if (read_buttons())
         {
             paused = !paused;
             audio_pause(paused);
         }
-        if (paused) // sdl12main.c's box over the frame as it was
+        else if (paused) // sdl12main.c's box over the frame as it was
         {
             const int x0 = PORT_WIDTH / 2 - 3 * 4, y0 = 8;
             camera_x = camera_y = 0; // the game sets it again before drawing

@@ -52,6 +52,18 @@ void audio_load(const char *data_dir);
 void audio_sfx(int id);
 void audio_music(int index, int fade_ms);
 void audio_pause(bool paused);
+int audio_music_now(void); // the music asked for last: its index, -1 for none
+
+// platform.c, for resume.c: the camera, read (set false) or set
+void platform_camera(int32_t *x, int32_t *y, bool set);
+
+// resume.c: a game in progress kept across a power-off. A power-off stores it (port_resume_store, from
+// port_game_loop, when port_game_in_progress), the next start loads it, once (resume_take, after Celeste_P8_init:
+// true with its frame in port_framebuffer). port_build_id (the platform's) tells another build's file.
+bool port_game_in_progress(void);
+bool port_resume_store(void);
+bool resume_take(const char *save_dir);
+const char *port_build_id(void);
 
 // Sound: the platform starts its output at PORT_AUDIO_RATE, then calls port_audio_mix() (port/audio.c) for each
 // buffer, from its own thread; port_audio_lock (recursive) guards the voices. port_audio_start/stop are called under

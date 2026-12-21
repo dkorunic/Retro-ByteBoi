@@ -1,0 +1,27 @@
+Retro-ByteBoi: Celeste_P8_in_game(), whether a game is under way (the title not: its level 31), for the port's resume
+on power-off (port/resume.c): only a game is kept. is_title() is static.
+
+--- a/celeste.c
++++ b/celeste.c
+@@ -399,6 +399,11 @@
+ 	return level_index()==31;
+ }
+ 
++// Retro-ByteBoi: whether a game is under way (not the title), for the port's resume on power-off
++bool Celeste_P8_in_game(void) {
++	return !is_title();
++}
++
+ // effects //
+ /////////////
+ 
+--- a/celeste.h
++++ b/celeste.h
+@@ -23,6 +23,7 @@
+ extern void Celeste_P8_draw(void);
+ 
+ extern void Celeste_P8__DEBUG(void); //debug functionality
++extern Celeste_P8_bool_t Celeste_P8_in_game(void); // Retro-ByteBoi: a game under way, not the title
+ 
+ //state functionality
+ size_t Celeste_P8_get_state_size(void);
