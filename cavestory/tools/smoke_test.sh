@@ -24,7 +24,7 @@
 # UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-B="$ROOT/../build"
+B=$(cd "$ROOT/.." && pwd)/build # no "..": the PC platform refuses such a path as FatFs would
 fail() { echo "FAIL: $*" >&2; exit 1; }
 VARIANT=asan
 SOAK_MINUTES=${SOAK_MINUTES:-120}

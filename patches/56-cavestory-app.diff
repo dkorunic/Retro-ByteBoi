@@ -1,0 +1,25 @@
+Retro-ByteBoi: Cave Story (our cavestory app, NXEngine, which tools/patch_retro_go.sh adds to the tree) in rg_tool.py's
+app table, so "rg_tool.py build cavestory" builds it, and as a launcher tab: its data in roms/cavestory
+(cavestory/tools/make_data.sh), stage.dat its one entry (patch 55's whole-name token). The tab's images are added to
+launcher/main/images.c by tools/patch_retro_go.sh.
+
+--- a/launcher/main/applications.c
++++ b/launcher/main/applications.c
+@@ -723,6 +723,7 @@
+     application("Tyrian", "tyrian", "exe", "opentyrian", 0);
+     application("Celeste", "celeste", "p8", "celeste", 0);
+     application("Wolfenstein 3D", "wolf3d", "vswap.wl1 vswap.wl3 vswap.wl6 vswap.sod vswap.sdm", "wolf3d", 0);
++    application("Cave Story", "cavestory", "stage.dat", "cavestory", 0);
+     application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+ 
+     // Special app to bootstrap native esp32 binaries from the SD card
+--- a/rg_tool.py
++++ b/rg_tool.py
+@@ -28,6 +28,7 @@
+   'opentyrian':   [0, 16, 1048576],
+   'celeste':      [0, 16, 1048576],
+   'wolf3d':       [0, 16, 1048576],
++  'cavestory':    [0, 16, 1048576],
+ }
+ # PROJECT_APPS = {}
+ # for t in glob.glob("*/CMakeLists.txt"):

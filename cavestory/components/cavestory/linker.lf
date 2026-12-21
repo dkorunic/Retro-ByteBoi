@@ -1,0 +1,17 @@
+# libcavestory.a's variables (the stage's map and objects, the songs' notes, the sound channels, the sprites' table)
+# in PSRAM, not the ESP32's ~300 KB of DRAM, as Wolf's, Duke's and Celeste's (IDF's extram_bss is esp_wifi's only,
+# and doesn't take COMMON). No code in IRAM: nothing measured on a device asks for it yet. Check:
+# xtensa-esp32-elf-nm cavestory.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx.
+[sections:cavestory_bss]
+entries:
+    .bss+
+    COMMON
+
+[scheme:cavestory_extram_bss]
+entries:
+    cavestory_bss -> extern_ram
+
+[mapping:cavestory]
+archive: libcavestory.a
+entries:
+    * (cavestory_extram_bss)
