@@ -38,7 +38,7 @@ opentyrian/tools/smoke_test.sh        # PC, ASan/UBSan, ~2 min: stack frames, OP
 opentyrian/tools/make_data.sh <dir>   # tyrian-data.zip (roms/tyrian, no DOS tools; the release attaches it)
 opentyrian/tools/make_launcher_images.py  # redraws opentyrian/launcher/*.png, the Tyrian tab (our own art)
 celeste/tools/make_data.sh <dir>      # <dir>/roms/celeste + celeste-data.zip: ccleste's data, its Ogg music to raw PCM (stb_vorbis, pinned, SHA-256)
-celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, held keys, play, pause, power/resume, stale resume, cut saves, 120 min soak
+celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, fade-out, held keys, play, pause, power/resume, stale resume, cut saves, music-off resume, 120 min soak
 celeste/tools/make_launcher_images.py # redraws celeste/launcher/*.png, the Celeste tab (our own art)
 wolf3d/tools/make_data.sh <dir>       # <dir>/roms/wolf3d + wolf3d-shareware.zip: id's 1.4 shareware (curl, 7z; SHA-256 checked)
 wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, settings kept on a failed start, held keys, next weapon, save/load, cut saves, game over, power/resume (in a level, in its menu), stale/other-set resume, 120 min soak
@@ -177,8 +177,9 @@ symbols/strings for what a change is meant to do.
   lines end `clock=<ms>`). The games' own Quit is in reach: a run that quits ends early, and the script runs again
   for the time left (Doom's `soak.ms`, Duke's last `clock=`). `SOAK_SEED` (printed; default the time) repeats one.
 - Power in the other apps (patch 38, rg_system.c): `rg_system_tick` (every app's own task, retro-go's menus too)
-  runs Doom's scheme for apps without `BYTEBOI_APP_OWN_POWER` (target config.h: `RG_PROJECT_APP` is prboom-go or
-  duke3d): key-change idle for `NS_GLOBAL` "AutoSleep" (the launcher's/emulators' options), dim, 1% for 10 s, 0% at
+  runs Doom's scheme for apps without `BYTEBOI_APP_OWN_POWER` (target config.h: `RG_PROJECT_APP` is prboom-go,
+  duke3d or a games/common app: opentyrian, celeste, wolf3d, cavestory; one setting `byteboi_app_power_tick` without
+  being listed panics in `rg_system_tick`, patch 40: both schemes ran, 38's powering off without the resume): key-change idle for `NS_GLOBAL` "AutoSleep" (the launcher's/emulators' options), dim, 1% for 10 s, 0% at
   `rg_system_init`'s end, then `byteboi_power_off` (Doom's `power_off` without the resume). No emulator state is saved;
   gnuboy writes its cartridge SRAM on `RG_EVENT_SHUTDOWN` when dirty (patch 41; before, only at MENU or its autosave
   timer, off by default); nes, sms and gwenesis keep no save RAM here. Doom and Duke set
@@ -427,7 +428,9 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   `audio_read` hook, 4 KB, below the sound task) into a 372 ms ring the mixer takes from: a slow card drops the music
   out, never stalls the game or the sound task (an I2S output run dry repeats its last ~33 ms: a buzz; the driver's
   `tx_desc_auto_clear` would write 0, the internal DAC's rail, not its 0x8000 silence: a pop instead). The PC
-  platform aborts on a read in the mixer; the smoke test's `slowsd:50` makes every read take 50 ms. Fades and loop. The app sets retro-go's filter Off once (`DispFilter` never stored): nearest neighbour to 240x240.
+  platform aborts on a read in the mixer; the smoke test's `slowsd:50` makes every read take 50 ms. Fades and loop (a fade out keeps reading the old track until the mixer reaches silence: the reader dropped its
+  blocks, so the ring ran dry mid-fade and the file was read in a loop; a resume restores -1, no music, too: the
+  title's track was asked for first). The app sets retro-go's filter Off once (`DispFilter` never stored): nearest neighbour to 240x240.
   Patch 01 `Celeste_P8_in_game()`. Resume (`port/resume.c`): state + camera + music + the shown frame (`_draw` moves
   clouds/particles, draws nothing while `freeze`) in `saves/celeste/resume.sav`, removed before use; its version word
   is FNV-1a of `port_build_id()` (the device: ELF SHA-256; the state holds a text pointer) xor the state size.

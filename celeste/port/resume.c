@@ -78,8 +78,7 @@ bool resume_take(const char *dir)
     Celeste_P8_load_state(file + sizeof(h));
     memcpy(port_framebuffer(), file + sizeof(h) + size, PORT_WIDTH * PORT_HEIGHT);
     platform_camera(&h.camera_x, &h.camera_y, true);
-    if (h.music >= 0)
-        audio_music(h.music, 0);
+    audio_music(h.music, 0); // -1 too: Celeste_P8_init's title asked for its own
     free(file);
     printf("Resume: loaded\n");
     return true;

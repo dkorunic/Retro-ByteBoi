@@ -20,12 +20,15 @@ without the save after 15 s.
  // The options menu's "Auto sleep" (rg_gui.c), cycling through byteboi_sleep_choices
  rg_gui_event_t byteboi_auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
  {
-@@ -1020,6 +1024,8 @@
+@@ -1020,6 +1024,11 @@
  {
  #ifdef RG_TARGET_BYTEBOI_2
      byteboi_power_tick();
 +    if (byteboi_app_power_tick && !exitCalled) // patch 40
++    {   // an app with its own tick, left out of BYTEBOI_APP_OWN_POWER, gets patch 38's too: a power-off without its save
++        RG_ASSERT(BYTEBOI_APP_OWN_POWER, "add this app to BYTEBOI_APP_OWN_POWER (target config.h)");
 +        byteboi_app_power_tick();
++    }
  #endif
      statistics.lastTick = rg_system_timer();
      statistics.busyTime += busyTime;

@@ -234,6 +234,11 @@ static void next_step(void)
         }
         else if (!strncmp(step, "slowsd:", 7))
             slow_ms = atoi(step + 7);
+        else if (!strncmp(step, "music:", 6)) // music:<index>:<fade ms>, as the game's music() (-1: a fade out)
+        {
+            const char *fade = strchr(step + 6, ':');
+            audio_music(atoi(step + 6), fade ? atoi(fade + 1) : 0);
+        }
         else if (!strncmp(step, "random:", 7))
         {
             int frames = atoi(step + 7);

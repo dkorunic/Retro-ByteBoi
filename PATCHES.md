@@ -71,7 +71,10 @@ submodule) in `cavestory/patches/`, by `cavestory/tools/patch_cavestory.sh`. Eac
   a CPU core busy for up to a whole transfer.
 - 40: Doom and Duke Nukem 3D auto-sleep and switch off on an empty battery in retro-go's menus too (and Doom's WAD
   picker): left in one, the ByteBoi ran its battery down. Doom saves the game to resume as usual; Duke can't save
-  from a menu and switches off without the save after 15 s.
+  from a menu and switches off without the save after 15 s. The other apps with their own power-off (OpenTyrian,
+  Celeste, Wolfenstein 3D, Cave Story: they store the game to resume) are listed beside Doom and Duke, so 38's doesn't
+  also run in them (it switched off without the resume, and their options showed "Auto sleep" twice); an app that
+  sets its own and isn't listed stops with a panic.
 - 41: the Game Boy emulator writes the cartridge's save before an auto-sleep or empty-battery power-off (it did
   only when MENU opened retro-go's menu: an in-game save made since was lost).
 - 42: the music synth's buffer holds 256 samples, not a second's (88 KB of PSRAM in Doom, 44 KB in Duke).
