@@ -1,0 +1,81 @@
+Retro-ByteBoi: Wolfenstein 3D (our wolf3d app, which tools/patch_retro_go.sh adds to the tree) in rg_tool.py's app
+table, so "rg_tool.py build wolf3d" builds it, and as a launcher tab: its data in roms/wolf3d (wolf3d/tools/make_data.sh),
+each data set's VSWAP file its entry (the shareware's VSWAP.WL1; WL3, WL6: Wolfenstein 3D's three- and six-episode
+sets; SOD, SDM: Spear of Destiny and its demo). A set's files share its extension, so the tab lists whole names: a
+token with a dot matches a file's whole name (any case), the others its extension as before; the tokens' field is
+64 bytes (32 held 31 characters). The entries a tab finds are logged (tools/emu_test.sh checks Wolf's). The tab's
+images are added to launcher/main/images.c by tools/patch_retro_go.sh.
+
+--- a/launcher/main/applications.c
++++ b/launcher/main/applications.c
+@@ -25,6 +25,24 @@
+ static retro_app_t *apps[24];
+ static int apps_count = 0;
+ 
++// A token with a dot is a whole file name (Wolfenstein 3D's "vswap.wl6": its data files share extensions), any case
++static bool name_match(const char *basename, const char *tokens)
++{
++    size_t len = strlen(basename);
++    for (const char *p = tokens; *p;)
++    {
++        while (*p == ' ')
++            p++;
++        const char *end = p;
++        while (*end && *end != ' ')
++            end++;
++        if (memchr(p, '.', end - p) && (size_t)(end - p) == len && strncasecmp(p, basename, len) == 0)
++            return true;
++        p = end;
++    }
++    return false;
++}
++
+ static int scan_folder_cb(const rg_scandir_t *entry, void *arg)
+ {
+     retro_app_t *app = (retro_app_t *)arg;
+@@ -36,7 +54,7 @@
+ 
+     if (entry->is_file)
+     {
+-        if (rg_extension_match(entry->basename, app->extensions))
++        if (rg_extension_match(entry->basename, app->extensions) || name_match(entry->basename, app->extensions))
+             type = RETRO_TYPE_FILE;
+     }
+     else if (entry->is_dir)
+@@ -113,6 +131,7 @@
+     rg_storage_mkdir(app->paths.roms);
+ 
+     rg_storage_scandir(app->paths.roms, scan_folder_cb, app, RG_SCANDIR_RECURSIVE);
++    RG_LOGI("Application '%s': %d entries", app->short_name, (int)app->files_count);
+     rg_storage_scandir(app->paths.saves, scan_saves_cb, app, RG_SCANDIR_RECURSIVE);
+     // rg_storage_scandir(app->paths.covers, scan_folder_cb3, app, RG_SCANDIR_RECURSIVE);
+ 
+@@ -703,6 +722,7 @@
+     application("Duke Nukem 3D", "duke3d", "grp", "duke3d", 0);
+     application("Tyrian", "tyrian", "exe", "opentyrian", 0);
+     application("Celeste", "celeste", "p8", "celeste", 0);
++    application("Wolfenstein 3D", "wolf3d", "vswap.wl1 vswap.wl3 vswap.wl6 vswap.sod vswap.sdm", "wolf3d", 0);
+     application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+ 
+     // Special app to bootstrap native esp32 binaries from the SD card
+--- a/launcher/main/applications.h
++++ b/launcher/main/applications.h
+@@ -30,7 +30,7 @@
+     char description[64];
+     char short_name[16];
+     char partition[24];
+-    char extensions[32];
++    char extensions[64];
+     struct {
+         char covers[RG_PATH_MAX];
+         char saves[RG_PATH_MAX];
+--- a/rg_tool.py
++++ b/rg_tool.py
+@@ -27,6 +27,7 @@
+   'duke3d':       [0, 16, 1048576],
+   'opentyrian':   [0, 16, 1048576],
+   'celeste':      [0, 16, 1048576],
++  'wolf3d':       [0, 16, 1048576],
+ }
+ # PROJECT_APPS = {}
+ # for t in glob.glob("*/CMakeLists.txt"):

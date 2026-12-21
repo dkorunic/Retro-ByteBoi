@@ -13,6 +13,7 @@ typedef struct
     const char *name;       // for messages: "OpenTyrian"
     const char *data_dir;   // the game's data on the SD card, made if missing: RG_BASE_PATH_ROMS "/tyrian"
     const char *data_check; // a file in data_dir the game can't start without: tells the player instead
+    bool check_rom_file;    // the launcher's file (its name in data_dir) instead of data_check, when it gave one
     int width, height;      // the frame, 8-bit indexed: port_framebuffer()
     int (*main)(int argc, char **argv); // runs the game (from app_main, the main task); returning quits to the launcher
     void (*shutdown)(void); // retro-go is switching off or leaving (RG_EVENT_SHUTDOWN): settings to keep; may be NULL
