@@ -53,9 +53,9 @@ breaks off.
 
 `retro-byteboi-more.bin` (releases, and the browser installer's second button) is another whole image for the
 same flash, instead of the one above: retro-go's launcher with native game ports in place of the emulators and
-Duke Nukem 3D. Today it holds the launcher, OpenTyrian, Celeste, Wolfenstein 3D and Doom; Cave Story is being
-ported (Doom stays if it leaves room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
-SD card works with both images, and switching back is flashing the other one.
+Duke Nukem 3D: OpenTyrian, Celeste, Wolfenstein 3D, Cave Story and Doom, which fill the flash. Flash it the same
+way (`write_flash 0x0 retro-byteboi-more.bin`); the same SD card works with both images, and switching back is
+flashing the other one.
 
 ## SD card
 
@@ -68,6 +68,7 @@ roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optio
 roms/tyrian/              Tyrian 2.1's files (the releases' tyrian-data.zip; the more-games image)
 roms/celeste/             Celeste's graphics, sounds and music (the releases' celeste-data.zip; the more-games image)
 roms/wolf3d/              Wolfenstein 3D's files (the releases' wolf3d-shareware.zip, or a full game's; the more-games image)
+roms/cavestory/           Cave Story's data (the releases' cavestory-data.zip; the more-games image)
 roms/<system>/            emulator ROMs, below
 ```
 
@@ -75,7 +76,7 @@ The ByteBoi starts in retro-go's launcher, one tab per system. A PWAD asks for i
 straight back to the last game (the launcher's "Startup" option); quitting from retro-go's menu returns to the
 launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, Tyrian's to
 `retro-go/saves/opentyrian/`, Celeste's resume to `retro-go/saves/celeste/`, Wolfenstein 3D's saves and settings to
-`retro-go/saves/wolf3d/`, retro-go's settings to `retro-go/config/`.
+`retro-go/saves/wolf3d/`, Cave Story's to `retro-go/saves/cavestory/`, retro-go's settings to `retro-go/config/`.
 
 ### Duke Nukem 3D
 
@@ -124,6 +125,18 @@ there at the next start (once, after the signon's key), from the game's menu too
 intermission and the death screen it goes without (the savegames stay). A data set may sit in a folder of its own
 under `roms/wolf3d/`.
 
+### Cave Story
+
+The more-games image's adventure: Cave Story (Doukutsu Monogatari), Daisuke "Pixel" Amaya's freeware game, on
+NXEngine 1.0.0.6, Caitlin Shaw's rewrite of its engine (see the licence note below). Each release attaches
+`cavestory-data.zip`: unzip it at the card's root (it holds `roms/cavestory/`: the Aeon Genesis English
+translation's data, what NXEngine extracts from its `Doukutsu.exe`, and the sounds rendered ahead;
+`cavestory/tools/make_data.sh <dir>` makes the same from the freeware release). The launcher's Cave Story tab lists
+`stage.dat`: start that. The game's own 320x240 fills the screen; sound and its Organya music at 22 kHz. Saves are
+the game's own (its save points, the title's Load); settings are kept as they change. A power-off during play
+resumes at the next start (once), at the entrance of the stage it was in, as a load does; with the inventory or the
+map open it waits up to 15 s for play to come back, then goes without.
+
 ### Emulator ROMs
 
 | Folder       | System                  | Files                     |
@@ -166,16 +179,16 @@ may run out of the 4 MB of PSRAM. A WAD's `.txt` usually says what it needs: pic
 
 ## Controls
 
-| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian | Celeste | Wolfenstein 3D |
-|---|---|---|---|---|---|
-| D-pad | move, turn; menus | walk, turn; menus | fly; menus | move; aim the dash | move, turn; menus |
-| A | fire; confirm | fire; confirm | fire; confirm | jump; start | fire; confirm, yes |
-| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks | dash; start | strafe with left/right; back, no |
-| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm | pause | open, use; confirm |
-| C + A | next weapon | next weapon | | | next weapon |
-| C + Down, C + Left/Right | | use the inventory item, choose it | | | |
-| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu | held: retro-go menu | game menu, back; held: retro-go menu |
-| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options | retro-go options | retro-go options |
+| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian | Celeste | Wolfenstein 3D | Cave Story |
+|---|---|---|---|---|---|---|
+| D-pad | move, turn; menus | walk, turn; menus | fly; menus | move; aim the dash | move, turn; menus | move, look up; down: interact; menus |
+| A | fire; confirm | fire; confirm | fire; confirm | jump; start | fire; confirm, yes | jump; confirm |
+| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks | dash; start | strafe with left/right; back, no | fire; back |
+| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm | pause | open, use; confirm | tapped alone: inventory |
+| C + A | next weapon | next weapon | | | next weapon | next weapon |
+| C + Down, C + Left/Right | | use the inventory item, choose it | | | | map; previous, next weapon |
+| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu | held: retro-go menu | game menu, back; held: retro-go menu | pause (A, B or C + B go on); held: retro-go menu |
+| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options | retro-go options | retro-go options | retro-go options |
 
 In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION. Duke's saves are named
 after their level (no keyboard).
@@ -184,8 +197,10 @@ after their level (no keyboard).
 
 - ByteBoi v1.0 (another display; buttons on an I/O expander): the firmware switches off at once.
 - Multiplayer: built without networking.
-- retro-go's save states in Doom, Duke, Tyrian, Celeste and Wolfenstein 3D: use the games' own save slots (Celeste:
-  the resume after a power-off).
+- retro-go's save states in Doom, Duke, Tyrian, Celeste, Wolfenstein 3D and Cave Story: use the games' own save
+  slots (Celeste: the resume after a power-off).
+- Cave Story's pause screen's quit, reset and options keys: retro-go's menu (C + B held) quits; its options are the
+  title's.
 - Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
   RAM is written).
 
@@ -205,6 +220,14 @@ repository, attached to the releases without the DOS tools. Its `license.doc` an
 commercial release's, left in that zip: they say copying is prohibited, which the freeware release superseded.
 Wolfenstein 3D's shareware episode is id Software's, distributed as shareware under its `VENDOR.DOC` (in
 `wolf3d-shareware.zip`, which repackages the 1.4 release's files unchanged); the full game is not included.
+Cave Story is Studio Pixel's freeware (Daisuke Amaya, 2004), its English translation Aeon Genesis's: their files,
+extracted for NXEngine, are in `cavestory-data.zip` with the release's `Readme.txt`.
+
+**Cave Story: GPL v3 against GPL v2.** NXEngine (`cavestory/upstream`) is Caitlin Shaw's, under GPL v3. The
+`cavestory` app links it with retro-go and our platform code, under GPL v2 with no "or later", and the two
+licences can't be met together: no licence permits distributing the app's binary (in the more-games image). It is in this
+repository's firmware image and releases regardless, by the maintainer's choice; anyone redistributing it does so
+without that permission.
 
 **Celeste: no licence.** Celeste Classic is Maddy Thorson's and Noel Berry's. [ccleste](https://github.com/lemon32767/ccleste),
 the C port the `celeste` app is built on (`celeste/upstream`, a submodule), publishes no licence: its author grants

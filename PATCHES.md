@@ -5,8 +5,9 @@
 fails the build. Duke Nukem 3D's patches to the `chocolate_duke3D` submodule are in `duke3d/patches/`, applied the
 same way by `duke3d/tools/patch_duke.sh`, OpenTyrian's to its submodule in `opentyrian/patches/`, by
 `opentyrian/tools/patch_opentyrian.sh`, ccleste's (Celeste) in `celeste/patches/`, by
-`celeste/tools/patch_celeste.sh`, and Intenseflow's (Wolfenstein 3D) in `wolf3d/patches/`, by
-`wolf3d/tools/patch_wolf3d.sh`. Each patch's header says why it exists.
+`celeste/tools/patch_celeste.sh`, Intenseflow's (Wolfenstein 3D) in `wolf3d/patches/`, by
+`wolf3d/tools/patch_wolf3d.sh`, and NXEngine's (Cave Story; imported as released in `cavestory/upstream`, not a
+submodule) in `cavestory/patches/`, by `cavestory/tools/patch_cavestory.sh`. Each patch's header says why it exists.
 
 ## retro-go and Doom (`patches/`)
 
@@ -108,6 +109,8 @@ same way by `duke3d/tools/patch_duke.sh`, OpenTyrian's to its submodule in `open
   `roms/wolf3d` (`VSWAP.WL1`, `.WL3`, `.WL6`, `.SOD`, `.SDM`). A set's files all share its extension, so a tab's
   list may name whole files (a name with a dot), and its field is 64 bytes (32 held 31 characters); the entries a
   tab finds are logged.
+- 56: Cave Story (`cavestory/`) likewise: an app and a launcher tab, Cave Story, listing `roms/cavestory`'s
+  `stage.dat` (patch 55's whole-name match).
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
@@ -241,3 +244,36 @@ unbound); the resume file is a savegame behind a version word (the build's and t
 build or set; the settings are written at a power-off too (upstream writes them at its own Quit), once they were
 read (a set that fails its check quits before: its zeros, sound off, would replace them); `--datadir` is the
 launcher's file's folder, so a set may sit in a folder of its own.
+
+## Cave Story (`cavestory/patches/`)
+
+The `cavestory` app (more-games image) is NXEngine 1.0.0.6 (Caitlin Shaw's rewrite of Cave Story's engine, imported
+as released in `cavestory/upstream`) on our platform layer (`cavestory/port/`: the SDL 1.2 calls it makes, its file
+opens, the buttons, the resume), on the shared ByteBoi platform (`games/common/`, its RGB565 frame). Applied into
+`build/retro-go/cavestory/upstream`:
+
+- The port's game (01): `main` is called by the port with the data and save folders; no `debug.txt` (every log line
+  was a write to the SD card), bitmapped fonts only, no extractor (the data bundle is extracted on a PC), 320x240 at
+  the first start, no replay recorded through every game; main.cpp's own `SDL_Delay` hid the port's.
+- No stack frame over 16 KB (02): the replay slot search (34 KB) left out, the wavetable's buffer allocated (and
+  zeroed: the file is a byte short of the read).
+- Bugs the PC smoke test found (03): the script engine read past its command table on text; the drum cache was
+  written from a NULL buffer; a skull step on row 0 read row -1; a stage boss had no virtual destructor; a critter
+  that can't fly took the flying frame, past its sprite's frames; and, with the ESP32's unsigned `char`, a key list's
+  -1 end marker.
+- The sound in 4 MB of PSRAM (04; 9.4 MB on the PC before): sound effects stay 8-bit mono, mixed as they play;
+  Organya makes one beat at a time from the mixer's callback (2 s of buffers were 2.8 MB), in float, not double;
+  songs up to 1024 notes a track; a drum's synthesis stops at its last sample, not one past it.
+- The sprite sheets freed at every stage load (05): all of them come to 3 MB.
+- Power-safe profiles and settings (06): Doom's patch 16 scheme through `port/saves.c`; a `.bak` is put back before
+  a save file is read.
+- Resume (07): the game kept across a power-off, stored at the top of a tick and loaded at the next start as the
+  title's Load loads a save.
+
+Outside the patches: the screen is the game's own 320x240, drawn in RGB565 (16-bit surfaces: the sprites keep
+their colours); sound 22050 Hz. The buttons are key events (`port/input.c`: C tapped alone the inventory, C with a
+direction the weapons and the map, C+B the pause screen, where A, B and C+B resume and its quit, reset and options
+keys are left off). Relative paths go to the data folder, `.` and `..` resolved (FatFs has neither: sprites.sif
+names `../endpic/pixel.bmp`); the settings, profiles and resume file to `saves/cavestory`. The resume file is a
+profile behind a version word (the build's), refused from another build; a stored game restarts its stage at the
+entrance, as a load does. The settings are the game's own, written as they change.
