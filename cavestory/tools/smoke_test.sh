@@ -18,6 +18,7 @@
 #   power         a power-off in a stage resumes there once at the next start (port/resume.cpp); the start after
 #                 it plays the intro; at the title nothing is stored
 #   power-menu    a power-off with the pause screen up stores the game too
+#   power-inv     a power-off with the inventory open (an item's text up), or the map, stores the game too
 #   resume-stale  a resume file of another build (its version word): refused, the intro
 #   resume-cut    a resume file cut short: refused, the intro
 #   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
@@ -196,6 +197,19 @@ run "2 state:resumed end"
 [ "$(field resumed stage)" = "$(field power stage)" ] && [ "$(field resumed x)" = "$(field power x)" ] ||
 	fail "power-menu: resumed at stage $(field resumed stage) x $(field resumed x), off at x $(field power x)"
 echo "ok   power-menu: stored while paused, resumed in the stage"
+
+# A power-off with the inventory open (C tapped: mode 2, the Polar Star's text up), or the map (C+Down: mode 3):
+# stored, resumed in the stage where the player stood
+for open in "4:C 30" "4:C+DOWN 60"; do
+	: >"$LOG"
+	run "$NEW_GAME console:giveweapon_2 20:RIGHT 30 state:at $open state:open power"
+	[ "$(field open mode)" != 1 ] || fail "power-inv: \"$open\" opened nothing (mode 1)"
+	grep -q "RESUME stored" "$LOG" || fail "power-inv: nothing stored in mode $(field open mode)"
+	run "2 state:resumed end"
+	[ "$(field resumed stage)" = "$(field at stage)" ] && [ "$(field resumed x)" = "$(field at x)" ] ||
+		fail "power-inv: resumed at stage $(field resumed stage) x $(field resumed x), off at x $(field at x)"
+done
+echo "ok   power-inv: stored from the inventory and the map, resumed in the stage"
 
 # A resume file of another build (its version word, after the 4-byte magic), and one cut short: refused, removed,
 # the intro

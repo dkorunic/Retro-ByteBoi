@@ -13,6 +13,7 @@
 //   power        a power-off: at the next frame (port_game_loop) in a game in progress, else at once, prints a STATE
 //                line named power, stores the game to resume (port/resume.cpp), prints "RESUME stored" or "RESUME
 //                none" and exits 0
+//   complete     ends the level played as its exit does (port_complete_level): the intermission follows
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -234,6 +235,8 @@ static void next_step(void)
             step_end = INT64_MAX;
             return;
         }
+        else if (!strcmp(step, "complete"))
+            port_complete_level();
         else if (!strncmp(step, "random:", 7))
         {
             int frames = atoi(step + 7);
@@ -283,6 +286,11 @@ uint32_t port_buttons(void)
     if (power_due && (!port_game_in_progress() || clock_us - power_at > 15000000))
         power_off(false);
     return step_keys;
+}
+
+bool port_power_off_due(void)
+{
+    return power_due;
 }
 
 void port_game_loop(void)

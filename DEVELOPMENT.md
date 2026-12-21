@@ -127,7 +127,8 @@ it) and that the OPL synthesizer plays high notes with vibrato at the port's 11 
 (`opentyrian/tools/opl_test.c`); then the title and its music, a held button selecting once, a new game into the
 first level (moving, firing, its menu), a save from the Game Menu loaded back from the title, the save after both
 power cuts, and the power-off: in a level, resumed once at the next start (at the Game Menu before it, as after a
-death), at the Game Menu resumed there, at the title nothing.
+death), at the Game Menu resumed there, after a level's end (the harness's `complete` step; on the end-of-level
+screen as it draws and as it waits for a key) resumed at the Game Menu after that level, at the title nothing.
 
 Celeste's smoke test likewise (`celeste/tools/pc/pc_platform.c`, the data `celeste/tools/make_data.sh` writes into
 `build/celeste-data`): the stack frames, the title and its music, the title without a sound and a music file (it
@@ -143,7 +144,8 @@ signon's key and its music, no data (upstream's message), the attract demo and t
 picked beside an incomplete second set, a new game walked and fired in, the PC speaker's sounds, the settings left alone by a start that fails (the harness
 writes them at every exit, as the device's shutdown), the menu kept open
 by C left held from C+B, C held into the level opening no door, the next weapon, a save loaded back, both power cuts
-on it, no Save Game after a lost game, the power-off resumed once (none at the title), one with the menu open resumed too, and resume files of another
+on it, no Save Game after a lost game, the power-off resumed once (none at the title), one with the menu open resumed too, one on
+the intermission (the harness's `complete` step ends the level) resumed at the next level's start, and resume files of another
 build or another data set refused.
 
 Cave Story's smoke test likewise (`cavestory/tools/pc/pc_platform.c`, the data `cavestory/tools/make_data.sh`
@@ -152,7 +154,7 @@ Point's door to First Cave and a star room's blocks drawn in their colours, the 
 (under 2.5 MB: the ByteBoi has 4 MB of PSRAM) with no mixer call over 500 us of CPU (Organya's beats are made
 outside it), jumping and firing, C's combinations (next weapon, the inventory; none after C then Right or C then Up), C
 left held from C+B, a save loaded back, both power cuts on it, the power-off resumed once (none at the title), one
-from the pause screen, and resume files of another build or cut short refused. Its fopen refuses a path with a `.`
+from the pause screen, ones from the inventory and the map, and resume files of another build or cut short refused. Its fopen refuses a path with a `.`
 or `..` component, as the device's FatFs can't open one. The soak also takes the player to a random stage every 2
 minutes of play (random buttons never leave the first room).
 

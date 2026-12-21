@@ -171,6 +171,11 @@ static void any_power_tick(void)
     keys = pressed;
 }
 
+bool port_power_off_due(void)
+{
+    return off_due && !powering_off;
+}
+
 void port_game_loop(void)
 {
     if (off_due && !powering_off)
@@ -352,12 +357,20 @@ static void audio_task(void *arg)
     }
 }
 
-// game->audio_read's task: below the sound task, which runs while it waits for the card
+// game->audio_read's task: below the sound task, which runs while it waits for the card. read_busy is raised before
+// audio_parked is read: the shutdown, raising audio_parked, then sees a read that may have begun and waits it out
+// (the card is unmounted next)
+static volatile bool read_busy;
 static void read_task(void *arg)
 {
     while (1)
-        if (audio_parked || !audio_on || !game->audio_read()) // parked: the card is going away
+    {
+        read_busy = true;
+        bool more = !audio_parked && audio_on && game->audio_read();
+        read_busy = false;
+        if (!more)
             rg_task_delay(10);
+    }
 }
 
 void port_audio_start(int sample_rate)
@@ -438,6 +451,11 @@ static void event_handler(int event, void *arg)
         audio_on = false;
         audio_parked = true;
         rg_usleep(50000); // longer than a buffer's mix and submit
+        int64_t until = rg_system_timer() + 2000000;
+        while (read_busy && rg_system_timer() < until) // a card read under way (a slow card's: no 50 ms bound)
+            rg_usleep(1000);
+        if (read_busy)
+            RG_LOGW("Shutdown: the card read still under way after 2 s\n");
         if (game->shutdown)
             game->shutdown();
     }

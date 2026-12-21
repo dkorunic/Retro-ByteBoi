@@ -1,0 +1,61 @@
+Retro-ByteBoi: a power-off on the intermission ("Floor Completed", waiting for a key) stores the next level's
+start. GameLoop sets port_between_levels before LevelCompleted, PlayLoop clears it once the next level plays (it
+counts as a game in progress until then: port/resume.cpp); the intermission's wait ends when a power-off is due, as
+on a key, so the next level loads and PlayLoop's port_game_loop stores it. Before, the game wasn't in progress there
+(ingame off, playstate ex_completed): auto-sleep went off at once, without the resume.
+
+--- a/src/wl_game.cpp
++++ b/src/wl_game.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <math.h>
+ #include "wl_def.h"
++#include "port.h"
+ 
+ #ifdef MYPROFILE
+ #include <TIME.H>
+@@ -1519,6 +1520,7 @@
+ 
+                 ClearMemory ();
+ 
++                port_between_levels = true;     // a power-off stores the next level's start
+                 LevelCompleted ();              // do the intermission
+                 if(viewsize == 21) DrawPlayScreen();
+ 
+@@ -1535,6 +1537,7 @@
+                         CheckHighScore (gamestate.score,gamestate.mapon+1);
+                         strcpy(MainMenu[viewscores].string,STR_VS);
+                         MainMenu[viewscores].routine = CP_ViewScores;
++                        port_between_levels = false;
+                         return;
+                     }
+                 }
+--- a/src/wl_inter.cpp
++++ b/src/wl_inter.cpp
+@@ -1,6 +1,7 @@
+ // WL_INTER.C
+ 
+ #include "wl_def.h"
++#include "port.h"
+ 
+ LRstruct LevelRatios[MAXLRPACK];
+ int32_t lastBreathTime = 0;
+@@ -843,7 +844,7 @@
+ 
+     lastBreathTime = GetTimeCount();
+     IN_StartAck ();
+-    while (!IN_CheckAck ())
++    while (!IN_CheckAck () && !port_power_off_due ())   // due: on to the next level, stored at its start
+         BJ_Breathe ();
+ 
+ //
+--- a/src/wl_play.cpp
++++ b/src/wl_play.cpp
+@@ -1259,6 +1259,7 @@
+ #endif
+ 
+     playstate = ex_stillplaying;
++    port_between_levels = false;
+     lasttimecount = GetTimeCount();
+     frameon = 0;
+     anglefrac = 0;

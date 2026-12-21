@@ -34,17 +34,17 @@ idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
 tools/emu_test.sh [secs]              # the built images in esp-emu, ~16 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Tyrian v2.6 to its demo (+150 s), Tyrian without data v2.0, Celeste v2.0, Celeste without data v2.6, Wolf3D v2.0 to its signon, Wolf3D without data v2.6, Cave Story v2.0 to its title, Cave Story without data v2.6, Doom v2.0; ONLY="<runs>", KEEP=<dir>
 opentyrian/tools/get_data.sh          # Tyrian 2.1 (freeware) into opentyrian/data/ (SHA-256 checked)
-opentyrian/tools/smoke_test.sh        # PC, ASan/UBSan, ~2 min: stack frames, OPL vibrato, title, play, save/load, cut saves, power/resume, 120 min soak
+opentyrian/tools/smoke_test.sh        # PC, ASan/UBSan, ~2 min: stack frames, OPL vibrato, title, play, save/load, cut saves, power/resume (a level, the Game Menu, the shop, after a level), 120 min soak
 opentyrian/tools/make_data.sh <dir>   # tyrian-data.zip (roms/tyrian, no DOS tools; the release attaches it)
 opentyrian/tools/make_launcher_images.py  # redraws opentyrian/launcher/*.png, the Tyrian tab (our own art)
 celeste/tools/make_data.sh <dir>      # <dir>/roms/celeste + celeste-data.zip: ccleste's data, its Ogg music to raw PCM (stb_vorbis, pinned, SHA-256)
 celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, fade-out, held keys, play, pause, power/resume, stale resume, cut saves, music-off resume, 120 min soak
 celeste/tools/make_launcher_images.py # redraws celeste/launcher/*.png, the Celeste tab (our own art)
 wolf3d/tools/make_data.sh <dir>       # <dir>/roms/wolf3d + wolf3d-shareware.zip: id's 1.4 shareware (curl, 7z; SHA-256 checked)
-wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, settings kept on a failed start, held keys, next weapon, save/load, cut saves, game over, power/resume (in a level, in its menu), stale/other-set resume, 120 min soak
+wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, settings kept on a failed start, held keys, next weapon, save/load, cut saves, game over, power/resume (in a level, in its menu, on the intermission), stale/other-set resume, 120 min soak
 wolf3d/tools/make_launcher_images.py  # redraws wolf3d/launcher/*.png, the Wolfenstein 3D tab (our own art)
 cavestory/tools/make_data.sh <dir>    # <dir>/roms/cavestory + cavestory-data.zip: the freeware (SHA-256), extracted, sounds rendered by the PC build
-cavestory/tools/smoke_test.sh         # PC, ASan/UBSan, ~6 min: stack frames, title, no data, stages, heap (12 stages < 2.5 MB), play, C combos, held keys, save/load, cut saves, power/resume (pause too), stale/cut resume, 120 min soak with stage hops
+cavestory/tools/smoke_test.sh         # PC, ASan/UBSan, ~6 min: stack frames, title, no data, stages, heap (12 stages < 2.5 MB), play, C combos, held keys, save/load, cut saves, power/resume (pause, inventory, map too), stale/cut resume, 120 min soak with stage hops
 cavestory/tools/make_launcher_images.py  # redraws cavestory/launcher/*.png, the Cave Story tab (our own art)
 tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
@@ -412,7 +412,9 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   Menu, the shop's item list left unbought: `port_menu_settle`, game_menu.c) plus `resume.txt`, emptied (no user-file remove) before the next start loads it as the title's Load Game:
   the Game Menu before the level, as a death; 07 a weapon's firing position wraps at 8 too (it was tested before the
   step: a special weapon's bay left at 8 stepped to 9, past `attack[8]` and the others; the soak's UBSan at
-  SOAK_SEED=1797835549). PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
+  SOAK_SEED=1797835549), 08 `PORT_BETWEEN_LEVELS` from a level's end (`mainLevel = nextLevel`) to the next level's
+  start: saved as at the Game Menu (`saveLevel` set there too: saves store it, `JE_loadMap` set it later), and
+  `port_game_loop` in `waitUntilGetInput` (the end-of-level screen's wait draws nothing). PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
   (2000-01-01 on the virtual clock: the RNG seed and December's Christmas prompt); the emu cards carry
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;
@@ -425,7 +427,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   key's held sources ignored, Tyrian's mask; the title's "x+c" printed "a+b"), 30 FPS. `port/audio.c`: 23 WAVs
   (22050 Hz mono S16) in memory on 8 channels; music `mus*.pcm` (`tools/make_data.sh`: upstream's Ogg via
   `tools/ogg2pcm.c` on stb_vorbis) opened and read by `port_audio_read` on games/common's `game_read` task (the
-  `audio_read` hook, 4 KB, below the sound task) into a 372 ms ring the mixer takes from: a slow card drops the music
+  `audio_read` hook, 4 KB, below the sound task; `RG_EVENT_SHUTDOWN` waits up to 2 s for a read under way,
+  `read_busy`, before retro-go unmounts the card) into a 372 ms ring the mixer takes from: a slow card drops the music
   out, never stalls the game or the sound task (an I2S output run dry repeats its last ~33 ms: a buzz; the driver's
   `tx_desc_auto_clear` would write 0, the internal DAC's rail, not its 0x8000 silence: a pop instead). The PC
   platform aborts on a read in the mixer; the smoke test's `slowsd:50` makes every read take 50 ms. Fades and loop (a fade out keeps reading the old track until the mixer reaches silence: the reader dropped its
@@ -451,10 +454,12 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   AdLib chunks (the mixer read a freed one), 06 PC speaker data at the file's offset 6 (PCSound's padding put it at
   8: 2 bytes past every sound), under the audio lock, 07 Save Game off when the menu opens out of a game (a lost
   game's save: weapon -1, a NULL latch), 08 signon pictures const (125 KB of `.data` in internal DRAM), 09 `port_game_loop` in the main menu's wait loop
-  (the menu blocks PlayLoop and is Wolf's only pause). Resume
+  (the menu blocks PlayLoop and is Wolf's only pause), 10 `port_between_levels` from LevelCompleted to the next
+  PlayLoop (ingame is off there), the intermission's wait ending on `port_power_off_due()` (games/common's: the
+  next level loads, PlayLoop's first frame stores it). Resume
   (`port/resume.cpp`): magic + FNV-1a over `port_build_id()` and `extension`, then `SaveTheGame`; read whole, removed,
-  loaded from memory (`fmemopen`: FatFs frees a removed open file's clusters); in progress = `ingame &&
-  !demoplayback && playstate == ex_stillplaying` (true in a menu opened from the level, which blocks PlayLoop: patch 09
+  loaded from memory (`fmemopen`: FatFs frees a removed open file's clusters); in progress = (`ingame &&
+  playstate == ex_stillplaying` or `port_between_levels`) `&& !demoplayback` (true in a menu opened from the level, which blocks PlayLoop: patch 09
   stores from the main menu; in a submenu the power-off waits 15 s, then goes without; the PC harness too). The signon's "Press a key" waits forever (esp-emu's run ends there).
   Statics to PSRAM, wl_draw.cpp's code to IRAM (`noflash_text`, 14 KB; IRAM 37 KB left), main task 24 KB (guessed:
   esp-emu only reaches the signon; the PC's frames are under 16 KB). PC: Celeste's harness in C++; the soak's runs
@@ -484,8 +489,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   the PC's heap before), 05 sprite sheets flushed every stage (3 MB
   all), 06 power-safe saves, 07 resume (port_game_loop atop run_tick, a profile behind a build-hash word in
   resume.dat, loaded at the start in LOAD_GAME's place: the player where they were, the stage's objects reset, as
-  a load; in progress = GM_NORMAL,
-  no script, alive, paused too). Settings are written as they change (no shutdown hook). Memory (esp-emu): 1.40 MB
+  a load; in progress = GM_NORMAL with
+  no script, or the inventory or map with none but the inventory's own (`SP_ARMSITEM`), alive, paused too). Settings are written as they change (no shutdown hook). Memory (esp-emu): 1.40 MB
   of PSRAM free at the title, 1.12 MB at the least, statics 0.8 MB (ID2Lookup 256 KB, song 128 KB); the PC's heap
   1.78 MB at the title, 2.04 MB over twelve stages, 2.72 MB at the credits: tight. Main task 24 KB (10.3 KB left in
   esp-emu). PC: Wolf's harness in C, `console:` (the debug console) and `stage:` steps; the soak hops stages every

@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include "nx.h"
 #include "profile.h"
+#include "tsc.h"
 #include "port.h"
 
 #define MAGIC 0x52535343 // "CSSR"
@@ -17,6 +18,7 @@
 bool profile_read(FILE *fp, Profile *file); // profile.cpp's (patch 07)
 void profile_write(FILE *fp, Profile *file);
 int GetCurrentScript(void); // tsc.cpp's: -1 with none running
+ScriptInstance *GetCurrentScriptInstance(); // tsc.cpp's: NULL with none running
 
 typedef struct
 {
@@ -35,10 +37,17 @@ static uint32_t version(void)
 }
 
 // In a stage, played: no script running (a cutscene, a text box, a door's: its state isn't in a profile) and the
-// player alive. The pause screen and the options are in (the game stands still under them)
+// player alive. The pause screen and the options are in (the game stands still under them), and so are the
+// inventory and the map (a profile holds all they change; the load comes back in play), with no script but the
+// inventory's own (ArmsItem.tsc: an item's text, its equip; the map item's)
 extern "C" bool port_game_in_progress(void)
 {
-    return game.running && game.mode == GM_NORMAL && player && !player->dead && GetCurrentScript() == -1;
+    if (!game.running || !player || player->dead)
+        return false;
+    ScriptInstance *s = GetCurrentScriptInstance();
+    if (game.mode == GM_NORMAL)
+        return !s;
+    return (game.mode == GM_INVENTORY || game.mode == GM_MAP_SYSTEM) && (!s || s->pageno == SP_ARMSITEM);
 }
 
 extern "C" bool port_resume_store(void)

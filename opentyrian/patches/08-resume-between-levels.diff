@@ -1,0 +1,46 @@
+Retro-ByteBoi: a power-off between levels saves the game there, as at the Game Menu (port/resume.c). From the level's
+end (mainLevel moved to the next section, saveLevel with it: JE_loadMap's first step, here before the end-of-level
+screen, as saves store saveLevel) to the next level's start the game is PORT_BETWEEN_LEVELS: the end-of-level
+screen, the episode script's text pages, up to the Game Menu. Before, it stayed PORT_IN_LEVEL until the Game Menu, and
+the resume reloaded the finished level's start (slot 11): the level and its cash lost. The end-of-level screen waits
+for a key without drawing (waitUntilGetInput): port_game_loop there too, else the power-off waited 15 s and went
+without. A level's start without its "LAST LEVEL" save (doNotSaveBackup) is nothing to resume, as after the Game Menu.
+
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -24,6 +24,7 @@
+ #include "nortsong.h"
+ #include "opentyr.h"
+ #include "video.h"
++#include "port.h"
+ 
+ #include "SDL.h"
+ 
+@@ -407,6 +408,8 @@
+ 		if (getInput())
+ 			return;
+ 
++		port_game_loop();  // Retro-ByteBoi: no frame drawn here (present_screen's): a power-off stores from the wait
++
+ 		SDL_Delay(SDL_POLL_INTERVAL);
+ 	}
+ }
+--- a/src/tyrian2.c
++++ b/src/tyrian2.c
+@@ -598,6 +598,8 @@
+ 		if ((!all_players_dead() || normalBonusLevelCurrent || bonusLevelCurrent) && !playerEndLevel)
+ 		{
+ 			mainLevel = nextLevel;
++			saveLevel = mainLevel;  // Retro-ByteBoi: as JE_loadMap does first (only a save reads it): the next section
++			port_where = PORT_BETWEEN_LEVELS;  // Retro-ByteBoi: a power-off saves the game here, as the Game Menu
+ 			JE_endLevelAni();
+ 
+ 			fade_song();
+@@ -834,6 +836,7 @@
+ 	set_volume(tyrMusicVolume, fxVolume);
+ 
+ 	/*Save backup game*/
++	port_where = PORT_AT_TITLE;  // Retro-ByteBoi: a level without the save below: nothing to resume
+ 	if (!playDemo && !doNotSaveBackup)
+ 	{
+ 		temp = twoPlayerMode ? 22 : 11;

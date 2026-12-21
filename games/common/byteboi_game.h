@@ -38,6 +38,7 @@ uint32_t port_buttons(void);               // RG_KEY_*; retro-go's menus open (a
 int64_t port_time_us(void);
 void port_sleep_us(int us);
 void port_game_loop(void); // once a game frame, where its state is whole: a due power-off stores the game and goes
+bool port_power_off_due(void); // a power-off waits for port_game_loop: a wait for a key may end early to reach it
 void port_audio_start(int sample_rate);
 void port_audio_stop(void);
 void port_audio_lock(void); // recursive

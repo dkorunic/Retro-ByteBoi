@@ -11,6 +11,7 @@
 //   end          prints a STATE line and exits 0 (the game's own exit is exit 0 too, with a STATE line named exit)
 //   power        a power-off: at the next frame (port_game_loop), prints a STATE line named power, stores the game to
 //                resume (port/resume.c), prints "RESUME stored" or "RESUME none" and exits 0
+//   complete     ends the level played as its end does (port_complete_level): the end-of-level screen follows
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,6 +212,8 @@ static void next_step(void)
             step_end = INT64_MAX;
             return;
         }
+        else if (!strcmp(step, "complete"))
+            port_complete_level();
         else if (!strncmp(step, "random:", 7))
         {
             int frames = atoi(step + 7);

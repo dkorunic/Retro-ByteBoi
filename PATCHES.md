@@ -203,6 +203,10 @@ display, buttons, sound task, power management, from Duke's `main.c`), plus thes
   and the old one's price held in the cash, until a choice: it saved a free item).
 - A weapon's next firing position stays within its 8 (07, the soak's UBSan): a bay left at 8 by another weapon
   (special weapons share theirs) stepped to 9, and the shot's damage, speed and graphic were read past their arrays.
+- A power-off after a level's end saves the game as the Game Menu does (08): from the end-of-level screen through
+  the episode's text to the next Game Menu (it resumed the finished level's start: the level and its cash lost).
+  The section saved moves with the level's end (`saveLevel`, which `JE_loadMap` set only later), and the end-of-level
+  screen's wait for a key, which draws nothing, stores too.
 
 Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/components/opentyrian/linker.lf`), its
 11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian
@@ -242,6 +246,9 @@ ByteBoi platform (`games/common/`). Applied into `build/retro-go/wolf3d/upstream
 - The signon pictures are const: in flash, not 125 KB of the ESP32's internal RAM (08).
 - A power-off with the menu open in a level stores the game too (09: `port_game_loop` in the main menu's wait loop;
   the menu blocks the frame loop and is Wolf's only pause).
+- A power-off on the intermission stores the next level's start (10): the game is in progress from the level's end
+  to the next level's play, and the intermission's wait for a key ends when a power-off is due (it went off at once,
+  without the resume).
 
 Outside the patches: the screen is upstream's 320x200 (`--res 320 200`), sound 22050 Hz; the buttons are key
 events (`port/input.c`: C sends Space and Return, C+A the mouse wheel's next weapon, bound at the start when
@@ -275,7 +282,8 @@ opens, the buttons, the resume), on the shared ByteBoi platform (`games/common/`
 - Power-safe profiles and settings (06): Doom's patch 16 scheme through `port/saves.c`; a `.bak` is put back before
   a save file is read.
 - Resume (07): the game kept across a power-off, stored at the top of a tick and loaded at the next start as the
-  title's Load loads a save (where the player was; the stage's enemies as they start).
+  title's Load loads a save (where the player was; the stage's enemies as they start); in play, paused, or in the
+  inventory or the map (with no script running but the inventory's own).
 
 Outside the patches: the screen is the game's own 320x240, drawn in RGB565 (16-bit surfaces: the sprites keep
 their colours); sound 22050 Hz. The buttons are key events (`port/input.c`: C tapped alone the inventory, C with a

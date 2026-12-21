@@ -22,6 +22,8 @@
 #   power         a power-off in a level resumes there once at the next start (port/resume.cpp); the start after
 #                 it shows the title; at the title nothing is stored
 #   power-menu    a power-off with the menu open in the level (its pause) stores the game too (patch 09)
+#   power-between a power-off on the intermission (the level ended: the harness' complete step) stores the next
+#                 level's start, resumed there (patch 10)
 #   resume-stale  a resume file of another build (its version word): refused, the title
 #   resume-other  a resume stored with another set (wl6's version word), the next start the shareware: refused
 #   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
@@ -220,6 +222,17 @@ run "$RESUMED"
 [ "$(field resumed map)" = 0 ] && [ "$(field resumed x)" = "$(field paused x)" ] ||
 	fail "power-menu: resumed at map $(field resumed map) x $(field resumed x), powered off at x $(field paused x)"
 echo "ok   power-menu: stored from the menu, resumed in the level"
+
+# A power-off on the intermission, waiting for a key (auto-sleep after a level): the next level loads, its start is
+# stored and resumed (E1L2: map 1)
+: >"$LOG"
+run "$NEW_GAME complete 1400 state:inter power"
+[ "$(field inter map)" = -1 ] || fail "power-between: not on the intermission (map $(field inter map))"
+grep -q "RESUME stored" "$LOG" || fail "power-between: nothing stored on the intermission"
+[ "$(field power map)" = 1 ] || fail "power-between: stored at map $(field power map), not the next level's start"
+run "$RESUMED"
+[ "$(field resumed map)" = 1 ] || fail "power-between: resumed at map $(field resumed map), not E1L2"
+echo "ok   power-between: the next level's start stored, resumed there"
 
 # A resume file of another build (its version word, after the 4-byte magic): refused, removed, the title
 cp "$RUN/resume.good" "$RESUME"

@@ -98,7 +98,8 @@ Tyrian 2.1, which its authors made freeware. Each release attaches `tyrian-data.
 from the original release). The launcher's Tyrian tab lists `tyrian.exe`: start that. Full game, all four
 episodes; sound mono 11 kHz, the game's own OPL music. Saves and settings are the game's own (its Game Menu,
 Options). A power-off in a level resumes at the next start at the Game Menu before that level, as after a death in
-the game; at the Game Menu, there. In December it asks whether to play its Christmas version.
+the game; at the Game Menu, there; after a level's end (its end-of-level screen, the story's text), at the Game Menu
+after that level. In December it asks whether to play its Christmas version.
 
 ### Celeste
 
@@ -121,8 +122,9 @@ folder, beside the shareware or instead of it. The launcher's Wolfenstein 3D tab
 start that (only the shareware was tried). The 320x200 picture fills the screen's width; sound at 22 kHz, the
 AdLib music on Doom's OPL synth, the digitized sounds as recorded. The signon screen waits for a key, as the
 original. Saves and settings are the game's own (its menu's Save Game, Load Game). A power-off in a level resumes
-there at the next start (once, after the signon's key), from the game's menu too; from the menu's own submenus, the
-intermission and the death screen it goes without (the savegames stay). A data set may sit in a folder of its own
+there at the next start (once, after the signon's key), from the game's menu too; on the intermission after a
+level, at the next level's start; from the menu's own submenus and the death screen it goes without (the savegames
+stay). A data set may sit in a folder of its own
 under `roms/wolf3d/`.
 
 ### Cave Story
@@ -134,8 +136,8 @@ translation's data, what NXEngine extracts from its `Doukutsu.exe`, and the soun
 `cavestory/tools/make_data.sh <dir>` makes the same from the freeware release). The launcher's Cave Story tab lists
 `stage.dat`: start that. The game's own 320x240 fills the screen; sound and its Organya music at 22 kHz. Saves are
 the game's own (its save points, the title's Load). A power-off during play resumes at the next start (once) where
-it was, as a load does (the stage's enemies back at their start); with the inventory or the map open it waits up to
-15 s for play to come back, then goes without.
+it was, as a load does (the stage's enemies back at their start), from the pause screen, the inventory and the map
+too; during a cutscene or a text box it waits up to 15 s for play to come back, then goes without.
 
 ### Emulator ROMs
 

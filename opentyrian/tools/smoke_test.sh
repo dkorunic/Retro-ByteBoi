@@ -15,6 +15,8 @@
 #   power        a power-off in a level resumes once at the next start (the Game Menu before it, as the game's death);
 #                at the Game Menu, there; at the title, nothing (port/resume.c, patch 06)
 #   power-shop   a power-off in the shop's item list resumes the game as before the shop (no free item)
+#   power-between a power-off after a level's end (the harness' complete step), on its end-of-level screen drawing
+#                and waiting for a key: resumed at the next level's Game Menu, its map the next places (patch 08)
 #   soak         SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
 #                time, printed: SOAK_SEED=<n> repeats a run); a session the game's own Quit ends runs again for the
 #                time left
@@ -155,6 +157,22 @@ run "$NEW_GAME 2:DOWN 15 2:DOWN 15 2:A 90 2:A 90 2:DOWN 30 2:DOWN 30 power"
 run "300 state:resumed-shop end"
 [ "$(field resumed-shop screen)" = "$(field menu screen)" ] || fail "power-shop: resumed $(field resumed-shop screen), not the Game Menu as before the shop $(field menu screen)"
 echo "ok   power-shop: the item list left unbought"
+
+# A power-off after the first level's end, on the end-of-level screen as it draws and as it waits for a key (no
+# frames: patch 08's port_game_loop in the wait): the Game Menu after the level, its Play Next Level map not the
+# first level's
+NEXT_MAP="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90"
+run "$NEW_GAME $NEXT_MAP state:first-map end"
+first_map=$(field first-map screen)
+for wait in 30 600; do
+	: >"$LOG"
+	run "$NEW_GAME $PLAY_LEVEL complete $wait power"
+	grep -q "^RESUME stored" "$LOG" || fail "power-between: nothing stored $wait frames after the level's end"
+	run "300 $NEXT_MAP state:next-map end"
+	[ "$(field next-map screen)" != "$first_map" ] ||
+		fail "power-between: $wait frames after the level's end, resumed before the level (its map again)"
+done
+echo "ok   power-between: resumed after the level, from its end-of-level screen"
 
 # The soak: random buttons from the title, menus included; the game's Quit ends a session early: go on for the rest
 echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"

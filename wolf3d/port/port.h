@@ -35,6 +35,8 @@ void port_sleep_us(int us);
 
 // Called once a game frame, where the game's state is whole: a due power-off saves and goes from here
 void port_game_loop(void);
+// A power-off is due (auto-sleep, battery): waits for a key end early, so the game gets to a frame to store from
+bool port_power_off_due(void);
 
 // saves.c, files that survive a power cut: written to <name>.tmp (create), put in place whole (commit: closes it;
 // false if anything failed or the writer says it isn't whole, the old file then left as it was); recover before
@@ -56,6 +58,8 @@ int wolf3d_main(int argc, char **argv);
 bool port_game_in_progress(void);
 bool port_resume_store(void);
 bool port_game_start(void); // at DemoLoop's start (patch 04): true with a stored game loaded, for its GameLoop
+extern bool port_between_levels; // the intermission up to the next level's play (patch 10): in progress, stored there
+void port_complete_level(void); // the PC test's: ends the level played as its exit does (the intermission)
 void port_write_config(void); // the settings, as upstream's Quit writes them (the platform's shutdown)
 const char *port_build_id(void);
 void port_where(char *text, size_t size);

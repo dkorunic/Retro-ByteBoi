@@ -51,10 +51,19 @@ void port_where(char *text, size_t size)
 
 // In a level, played: PlayLoop sets ex_stillplaying and leaves on any other. The main menu opened from the level
 // blocks PlayLoop with this still true: its wait loop calls port_game_loop too (patch 09); a submenu's doesn't, and
-// there the power-off waits games/common's 15 s for one, then goes without
+// there the power-off waits games/common's 15 s for one, then goes without. Between levels too (patch 10: the
+// intermission's wait ends on a due power-off, the next level loads and its first frame stores it)
+bool port_between_levels;
+
 bool port_game_in_progress(void)
 {
-    return ingame && !demoplayback && playstate == ex_stillplaying && *configdir;
+    return ((ingame && playstate == ex_stillplaying) || port_between_levels) && !demoplayback && *configdir;
+}
+
+void port_complete_level(void)
+{
+    if (ingame && playstate == ex_stillplaying)
+        playstate = ex_completed; // as the elevator's switch (and the debug keys' Tab+E)
 }
 
 bool port_resume_store(void)
