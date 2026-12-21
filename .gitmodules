@@ -10,3 +10,6 @@
 [submodule "celeste/upstream"]
 	path = celeste/upstream
 	url = https://github.com/lemon32767/ccleste.git
+[submodule "wolf3d/upstream"]
+	path = wolf3d/upstream
+	url = https://github.com/fabiangreffrath/wolf4sdl.git
