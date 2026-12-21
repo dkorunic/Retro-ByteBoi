@@ -53,7 +53,7 @@ breaks off.
 
 `retro-byteboi-more.bin` (releases, and the browser installer's second button) is another whole image for the
 same flash, instead of the one above: retro-go's launcher with native game ports in place of the emulators and
-Duke Nukem 3D. Today it holds the launcher and Doom; OpenTyrian, Celeste, Wolfenstein 3D and Cave Story are being
+Duke Nukem 3D. Today it holds the launcher, OpenTyrian and Doom; Celeste, Wolfenstein 3D and Cave Story are being
 ported (Doom stays if they leave room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
 SD card works with both images, and switching back is flashing the other one.
 
@@ -65,13 +65,14 @@ FAT32:
 roms/doom/DOOM.WAD        Doom (registered, Ultimate or shareware DOOM1.WAD)
 roms/doom/DOOM2.WAD       Doom II; also TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PWADs (.wad or .zip)
 roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optional
+roms/tyrian/              Tyrian 2.1's files (the releases' tyrian-data.zip; the more-games image)
 roms/<system>/            emulator ROMs, below
 ```
 
 The ByteBoi starts in retro-go's launcher, one tab per system. A PWAD asks for its IWAD. Later power-ons go
 straight back to the last game (the launcher's "Startup" option); quitting from retro-go's menu returns to the
-launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, retro-go's settings to
-`retro-go/config/`.
+launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, Tyrian's to
+`retro-go/saves/opentyrian/`, retro-go's settings to `retro-go/config/`.
 
 ### Duke Nukem 3D
 
@@ -84,6 +85,16 @@ bindings are ignored). A power-off while a level loads waits up to 15 s, then go
 ![Duke Nukem 3D on the ByteBoi's 320x240 screen](duke3d/demo.gif)
 
 *The firmware's game run on a PC: the full game's DEMO1, 320x200 as retro-go shows it.*
+
+### OpenTyrian
+
+The more-games image's shoot-'em-up: [OpenTyrian](https://github.com/opentyrian/opentyrian), the open port of
+Tyrian 2.1, which its authors made freeware. Each release attaches `tyrian-data.zip`: unzip it at the card's root
+(it holds `roms/tyrian/`; `opentyrian/tools/get_data.sh` then `opentyrian/tools/make_data.sh <dir>` make the same
+from the original release). The launcher's Tyrian tab lists `tyrian.exe`: start that. Full game, all four
+episodes; sound mono 11 kHz, the game's own OPL music. Saves and settings are the game's own (its Game Menu,
+Options). A power-off in a level resumes at the next start at the Game Menu before that level, as after a death in
+the game; at the Game Menu, there. In December it asks whether to play its Christmas version.
 
 ### Emulator ROMs
 
@@ -127,16 +138,16 @@ may run out of the 4 MB of PSRAM. A WAD's `.txt` usually says what it needs: pic
 
 ## Controls
 
-| ByteBoi | Doom | Duke Nukem 3D |
-|---|---|---|
-| D-pad | move, turn; menus | walk, turn; menus |
-| A | fire; confirm | fire; confirm |
-| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back |
-| C | use (doors, switches) | open, use; confirm |
-| C + A | next weapon | next weapon |
-| C + Down, C + Left/Right | | use the inventory item, choose it |
-| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu |
-| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options |
+| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian |
+|---|---|---|---|
+| D-pad | move, turn; menus | walk, turn; menus | fly; menus |
+| A | fire; confirm | fire; confirm | fire; confirm |
+| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks |
+| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm |
+| C + A | next weapon | next weapon | |
+| C + Down, C + Left/Right | | use the inventory item, choose it | |
+| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu |
+| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options |
 
 In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION. Duke's saves are named
 after their level (no keyboard).
@@ -145,7 +156,7 @@ after their level (no keyboard).
 
 - ByteBoi v1.0 (another display; buttons on an I/O expander): the firmware switches off at once.
 - Multiplayer: built without networking.
-- retro-go's save states in Doom and Duke: use the games' own save slots.
+- retro-go's save states in Doom, Duke and Tyrian: use the games' own save slots.
 - Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
   RAM is written).
 
@@ -156,6 +167,9 @@ patch does: [PATCHES.md](PATCHES.md).
 
 ## License
 
-GPL v2 ([LICENSE](LICENSE)), as retro-go, PrBoom and Chocolate Duke3D, whose BUILD engine sources are also under
+GPL v2 ([LICENSE](LICENSE)), as retro-go, PrBoom, Chocolate Duke3D and OpenTyrian (v2 or later), whose BUILD engine sources are also under
 Ken Silverman's BUILD licence (`duke3d/port/video.c` is derived from them). Doom and Doom II WADs and Duke Nukem 3D's
-GRP are not included: use your own copies (or [Freedoom](https://freedoom.github.io/), Duke's shareware).
+GRP are not included: use your own copies (or [Freedoom](https://freedoom.github.io/), Duke's shareware). Tyrian
+2.1's data was made freeware by its authors (2004; OpenTyrian's own releases include it): not in this
+repository, attached to the releases without the DOS tools. Its `license.doc` and `file_id.diz` are the 1995
+commercial release's, left in that zip: they say copying is prohibited, which the freeware release superseded.

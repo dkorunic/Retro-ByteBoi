@@ -14,7 +14,7 @@ permissions:
 # Dependabot keeps them current.
 jobs:
   smoke-test:
-    name: Smoke test (engines under ASan/UBSan, Freedoom, Duke Nukem 3D shareware)
+    name: Smoke test (engines under ASan/UBSan, Freedoom, Duke Nukem 3D shareware, Tyrian 2.1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,6 +24,7 @@ jobs:
       - run: tools/smoke_test.sh
       - run: tools/ym2612_test.sh
       - run: duke3d/tools/get_shareware.sh && duke3d/tools/smoke_test.sh
+      - run: opentyrian/tools/get_data.sh && opentyrian/tools/smoke_test.sh
 
   firmware:
     name: Firmware
@@ -65,7 +66,7 @@ jobs:
         run: |
           command -v unzip >/dev/null || { apt-get update && apt-get install -y --no-install-recommends unzip; }
           . "$IDF_PATH/export.sh"
-          tools/get_freedoom.sh && duke3d/tools/get_shareware.sh && tools/get_esp_emu.sh
+          tools/get_freedoom.sh && duke3d/tools/get_shareware.sh && opentyrian/tools/get_data.sh && tools/get_esp_emu.sh
           tools/emu_test.sh
 
   release:
@@ -76,15 +77,18 @@ jobs:
     permissions:
       contents: write # the only job that can write: attaches the binaries to the release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: retro-byteboi-firmware
+      - run: opentyrian/tools/get_data.sh && opentyrian/tools/make_data.sh . # tyrian-data.zip: the SD card's roms/tyrian
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           generate_release_notes: true
           files: |
             retro-byteboi.bin
             retro-byteboi-more.bin
+            tyrian-data.zip
 
   pages:
     name: Browser installer (GitHub Pages)
