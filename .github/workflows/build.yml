@@ -23,6 +23,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib p7zip-full # -m32, as the ESP32; 7z: Wolf's shareware
       - run: tools/smoke_test.sh
       - run: tools/ym2612_test.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: # Duke's shareware: archive.org timed out a run; get_shareware.sh still checks the SHA-256s
+          path: |
+            duke3d/data/DUKE3D.GRP
+            duke3d/data/DUKE.RTS
+            duke3d/data/LICENSE.TXT
+          key: duke3d-shareware-${{ hashFiles('duke3d/tools/get_shareware.sh') }}
       - run: duke3d/tools/get_shareware.sh && duke3d/tools/smoke_test.sh
       - run: opentyrian/tools/get_data.sh && opentyrian/tools/smoke_test.sh
       - run: celeste/tools/smoke_test.sh # its data from the submodule, the music converted (make_data.sh)
@@ -74,6 +81,13 @@ jobs:
         with:
           name: cavestory-data
           path: build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: # Duke's shareware: archive.org timed out a run; get_shareware.sh still checks the SHA-256s
+          path: |
+            duke3d/data/DUKE3D.GRP
+            duke3d/data/DUKE.RTS
+            duke3d/data/LICENSE.TXT
+          key: duke3d-shareware-${{ hashFiles('duke3d/tools/get_shareware.sh') }}
       - name: Emulator check
         shell: bash
         run: |

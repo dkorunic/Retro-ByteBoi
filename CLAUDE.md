@@ -520,6 +520,7 @@ itself is 320x240.
   `retro-byteboi-more.bin`, whole images at 0x0, also for updates, `tyrian-data.zip`, `celeste-data.zip`,
   `wolf3d-shareware.zip` and `cavestory-data.zip`) and a GitHub Pages job. Actions are pinned to commit SHAs
   (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
+  Duke's shareware is cached (`actions/cache`, keyed on `get_shareware.sh`, which checks the cached files' SHA-256s too): archive.org timed out a run.
   Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
 - `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0
   (`web/build.sh` refuses an image without the bootloader's 0xE9 at 0x1000, i.e. the app alone).

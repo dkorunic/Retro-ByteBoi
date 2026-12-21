@@ -218,4 +218,5 @@ gh api -X POST repos/dkorunic/Retro-ByteBoi/environments/github-pages/deployment
 ```
 
 Dependabot keeps the SHA-pinned actions and the retro-go submodule current; a retro-go update that a patch no
-longer fits fails its pull request's CI.
+longer fits fails its pull request's CI. Duke's shareware is cached between runs (`actions/cache`, keyed on
+`get_shareware.sh`, which holds its SHA-256s and checks a cached copy too): archive.org timed out a run.
