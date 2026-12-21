@@ -132,9 +132,10 @@ death), at the Game Menu resumed there, at the title nothing.
 Celeste's smoke test likewise (`celeste/tools/pc/pc_platform.c`, the data `celeste/tools/make_data.sh` writes into
 `build/celeste-data`): the stack frames, the title and its music, the title without a sound and a music file (it
 goes on, naming them), a slow card (every read 50 ms: the frames stay on time, the music's reads being the sound
-task's), a button held from the title into the first room, moving, jumping and dashing with the dash's sound, the
+task's), a fade out heard for its whole 500 ms, then silent with no more reads, a button held from the title into the first room, moving, jumping and dashing with the dash's sound, the
 pause, C left held from C+B, the power-off resumed once with the very frame it showed (none at the title), a resume
-file of another build refused, and both power cuts on it.
+file of another build refused, both power cuts on it, and a power-off with the music off resumed without the
+title's music.
 
 Wolfenstein 3D's smoke test likewise (`wolf3d/tools/pc/pc_platform.c`, the shareware `wolf3d/tools/make_data.sh`
 writes into `build/wolf3d-data`; C++ built 32-bit, so `g++-multilib`): the stack frames, the title past the

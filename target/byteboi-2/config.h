@@ -120,9 +120,13 @@ int byteboi_battery_mv(int counts, const void *adc_chars);
 #define RG_BATTERY_UPDATE_THRESHOLD 0.f // every reading, as the library: retro-go's 1% held a falling level up to 1% high
 #define BYTEBOI_GPIO_CHARGING       (BYTEBOI_REV_1_1 ? GPIO_NUM_35 : GPIO_NUM_39) // high while charging (ByteBoi-Library
                                                                                 // Pin::DetChrg); for patch 11
-// Doom and Duke have their own auto-sleep and empty-battery power-off (they save the game to resume); the other apps
-// get rg_system.c's (patch 38). RG_PROJECT_APP: the app's name, defined for retro-go's own sources.
-#define BYTEBOI_APP_OWN_POWER (!strcmp(RG_PROJECT_APP, "prboom-go") || !strcmp(RG_PROJECT_APP, "duke3d"))
+// Doom, Duke and the games/common apps have their own auto-sleep and empty-battery power-off (they save the game to
+// resume); the other apps get rg_system.c's (patch 38). RG_PROJECT_APP: the app's name, defined for retro-go's own
+// sources. An app setting byteboi_app_power_tick must be listed (patch 40 panics otherwise).
+#define BYTEBOI_APP_OWN_POWER                                                                                          \
+    (!strcmp(RG_PROJECT_APP, "prboom-go") || !strcmp(RG_PROJECT_APP, "duke3d") ||                                     \
+     !strcmp(RG_PROJECT_APP, "opentyrian") || !strcmp(RG_PROJECT_APP, "celeste") ||                                   \
+     !strcmp(RG_PROJECT_APP, "wolf3d") || !strcmp(RG_PROJECT_APP, "cavestory"))
 // Their power tick, which they set: rg_system_tick runs it, in retro-go's menus too (patch 40)
 #ifdef __cplusplus
 extern "C" {

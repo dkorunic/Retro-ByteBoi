@@ -8,6 +8,8 @@
 #   partial-data  a sound effect and a music file missing: the same title, each named in the log, no fault
 #   slowsd        every file read 50 ms slow (over a frame): the title's frames on time (no read holds the game up;
 #                 the sound thread never reads: the PC platform aborts on that), sound mixed
+#   fade-out      music(-1, 500), the big chest's: the music fades out over the whole 500 ms, then is silent and
+#                 the reader stops reading its file
 #   held-across   A held from the title into the first room: as A pressed afresh there (one jump, nothing stuck)
 #   play          moving, jumping, dashing in the first room: the screen changes, the dash's sound is mixed
 #   pause         C pauses (the screen holds), C again plays on
@@ -17,6 +19,7 @@
 #   resume-stale  a resume file of another build (its version word): refused, the title
 #   cut-bak       a power cut between the resume file's renames (only resume.sav.bak): it resumes
 #   cut-tmp       a cut while writing it (a partial resume.sav.tmp beside resume.sav): it resumes, the .tmp unread
+#   resume-quiet  a power-off with the music off resumes without music (not the title's, asked for at the start)
 #   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
 #                 time, printed: SOAK_SEED=<n> repeats a run)
 # UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
@@ -85,6 +88,16 @@ audio=$(field slow audio) late=$(field slow late)
 [ "$late" -gt 0 ] || fail "slowsd: the music read nothing from the card"
 echo "ok   slowsd: frames on time, sound mixed, ${late} ms of slow reads on the reader thread"
 
+# A fade out over 500 ms (the big chest's): sound for all of it (stereo samples), then silence, and no more reads
+# (slowsd:1 counts them in late=; it read and dropped the file's blocks for as long as the ring took to drain)
+run "90 slowsd:1 state:fade0 music:-1:500 30 state:fading 30 state:faded 30 state:quiet end" 60
+a0=$(field fade0 audio) a1=$(field faded audio) a2=$(field quiet audio)
+heard=$(( ${a1%%/*} - ${a0%%/*} ))
+[ $heard -ge $((22050 * 2 * 42 / 100)) ] || fail "fade-out: $heard samples of sound, under 420 ms of the 500 ms fade"
+[ "${a2%%/*}" = "${a1%%/*}" ] || fail "fade-out: sound after the fade ended"
+[ "$(field quiet late)" = "$(field faded late)" ] || fail "fade-out: the music file still read after the fade ($(field faded late) -> $(field quiet late) ms)"
+echo "ok   fade-out: $heard samples over the fade, then silence and no reads"
+
 # A held from the title (its start) into the first room, against A pressed again before the player appears there
 run "90 302:A state:held-long end"
 run "90 2:A 60 240:A state:held-again end"
@@ -148,6 +161,15 @@ head -c 700 "$RUN/resume.good" >"$SAVES/resume.sav.tmp"
 run "1 state:resumed-tmp end"
 [ "$(field resumed-tmp screen)" = $POWER_SCREEN ] || fail "cut-tmp: the resume file beside a partial .tmp didn't load"
 echo "ok   cut-tmp: the partial .tmp left unread"
+
+# The music off (music(-1, 0)) at the power-off: the resumed room has none either
+# (the log: no music file opened; the room's sound effects go on)
+run "$PLAY music:-1:0 30 power"
+: >"$RUN/stdout"
+run "30 state:resumed-quiet end"
+grep -q 'Resume: loaded' "$RUN/stdout" || fail "resume-quiet: not resumed"
+! grep 'Celeste: music .* playing' "$RUN/stdout" >&2 || fail "resume-quiet: music played in a room resumed with the music off"
+echo "ok   resume-quiet: no music"
 
 # The soak: random buttons from the title
 echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"

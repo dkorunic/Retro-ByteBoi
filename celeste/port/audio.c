@@ -196,10 +196,11 @@ bool port_audio_read(void)
         }
         rewound = true;
     }
+    // Into the ring even if a new track was asked for meanwhile: the mixer takes only ring_gen's, the next call empties
+    // it for the new one. A fade out (want < 0) keeps feeding it until the mixer reaches silence (music_stop).
     port_audio_lock();
-    if (ring_gen == gen) // no new track meanwhile
-        for (size_t i = 0; i < got; i++)
-            ring[ring_head++ % RING] = samples[i];
+    for (size_t i = 0; i < got; i++)
+        ring[ring_head++ % RING] = samples[i];
     port_audio_unlock();
     return true;
 }
