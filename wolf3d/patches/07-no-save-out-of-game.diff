@@ -1,0 +1,18 @@
+Retro-ByteBoi: the menu's Save Game is off whenever the menu opens outside a game. Opening it in a game turns it on;
+End Game and the victory turn it off, a game lost (the last life) didn't: the title's menu then saved the lost game
+(no weapon, no lives), and loading that save drew the weapon -1's status picture from a NULL latch surface
+(DrawWeapon: the PC smoke test's soak, UBSan).
+
+--- a/src/wl_menu.cpp
++++ b/src/wl_menu.cpp
+@@ -3618,7 +3618,10 @@
+         VL_ClearScreen(0);
+ 
+     if (!ingame)
++    {
+         CA_LoadAllSounds ();
++        MainMenu[savegame].active = 0;      // a game lost (no lives left) left it on
++    }
+     else
+         MainMenu[savegame].active = 1;
+ 

@@ -9,6 +9,21 @@
 #   demo          the attract demo plays (the screen changes, frames come, sound mixed)
 #   heap          the memory in use once the demo plays: under VSWAP's size + 1 MB (the full game's VSWAP is 1.5 MB)
 #   two-sets      --game wl1 beside an incomplete second set (a lone VSWAP.WL6): the shareware plays
+#   play          a new game from the menu: in E1L1, walking moves, firing makes sound
+#   pc-speaker    the sound effects switched to the PC speaker play (patch 06)
+#   menu-kept     C+B opens the menu in the level, B let go first: the C still held selects nothing
+#   held-across   C held from the menu into the level opens no door
+#   next-weapon   C+A changes the weapon
+#   save-load     the menu's Save Game, walk on, Load Game: back where it was saved
+#   cut-bak       a power cut between a save's renames (only savegam0.wl1.bak): the save loads (patch 03)
+#   cut-tmp       a cut while writing (a partial savegam0.wl1.tmp beside it): the save loads, the .tmp unread
+#   game-over     after the last life is lost the title's menu saves nothing (patch 07)
+#   power         a power-off in a level resumes there once at the next start (port/resume.cpp); the start after
+#                 it shows the title; at the title nothing is stored
+#   resume-stale  a resume file of another build (its version word): refused, the title
+#   resume-other  a resume stored with another set (wl6's version word), the next start the shareware: refused
+#   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
+#                 time, printed: SOAK_SEED=<n> repeats a run); a run the game's Quit ends is followed by the rest
 # UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -96,4 +111,136 @@ run "$START 490 state:two end" 600 "$RUN/two" --game wl1
 [ "$(field two screen)" = $TITLE_SCREEN ] || fail "two-sets: screen $(field two screen), not the title"
 grep -q "Game layout: Wolf3d Shareware" "$RUN/stdout" || fail "two-sets: not the shareware"
 echo "ok   two-sets: the set asked for"
+
+# A new game from the menu (C: New Game, the first episode, the default difficulty), in E1L1 facing east: walk; fire
+# (the same run without A mixes other sound; soon after: the shot brings the guard behind the door)
+NEW_GAME="$START 490 4:C 70 4:C 70 4:C 70 4:C 210"
+run "$NEW_GAME state:in 20:UP state:walk 4:A 30 state:fire end"
+[ "$(field in map)" = 0 ] || fail "play: not in E1L1 (map $(field in map))"
+[ "$(field in x)" != "$(field walk x)" ] || fail "play: did not move"
+run "$NEW_GAME state:in 20:UP state:walk 4 30 state:nofire end"
+[ "$(field fire sound)" != "$(field nofire sound)" ] || fail "play: firing made no sound"
+sanitizer_clean || { tail -20 "$LOG" >&2; fail "play: a sanitizer report"; }
+echo "ok   play: walked, fired"
+
+# The Sound menu (the menu's second item): sound effects on the PC speaker (its shot sound plays), then back to AdLib
+run "$START 490 4:C 70 4:DOWN 10 4:C 70 4:DOWN 10 4:C 140 state:pc 4:DOWN 10 4:C 140 end"
+sanitizer_clean || { tail -20 "$LOG" >&2; fail "pc-speaker: a sanitizer report"; }
+echo "ok   pc-speaker: a sound played"
+
+# MENU (C+B: Escape) opens the menu in the level; B let go first: the C still held doesn't select its "Back to Game"
+run "$NEW_GAME 4:MENU 70 state:menu end"
+run "$NEW_GAME 10:MENU 40:C 70 state:kept end"
+[ "$(field kept screen)" = "$(field menu screen)" ] || fail "menu-kept: the menu closed"
+echo "ok   menu-kept: the menu stays open"
+
+# C (Space, use) held from the difficulty's select into the level, up to the door: it stays shut (a fresh C opens it;
+# both runs timed alike: BJ's face moves with the time)
+run "$START 490 4:C 70 4:C 70 4:C 70 280:C 30:C+UP 70 state:held end"
+run "$START 490 4:C 70 4:C 70 4:C 70 4:C 276 30:UP 70 state:shut 4:C 70 state:opened end"
+[ "$(field held x)" = "$(field shut x)" ] || fail "held-across: not at the door (x $(field held x), $(field shut x))"
+[ "$(field held screen)" = "$(field shut screen)" ] || fail "held-across: the held C opened the door"
+[ "$(field opened screen)" != "$(field shut screen)" ] || fail "held-across: a fresh C didn't open the door"
+echo "ok   held-across: no use from a C held into the level"
+
+# C+A (SELECT): the next weapon (knife and pistol held at the start)
+run "$NEW_GAME 4:SELECT 30 state:next end"
+[ "$(field next weapon)" != "$(field in weapon)" ] || fail "next-weapon: still weapon $(field next weapon)"
+echo "ok   next-weapon: $(field in weapon) to $(field next weapon)"
+
+# The menu's Save Game (3 up from Back to Game) in slot 0 at the start, back to the game, walk on, the menu's Load
+# Game (4 up), slot 0: back where it was saved
+SAVES="$RUN/save"
+SAVE0="$SAVES/savegam0.wl1"
+LOAD0="4:UP 10 4:UP 10 4:UP 10 4:UP 10 4:C 70 4:C 140"
+run "$NEW_GAME state:saved 4:MENU 70 4:UP 10 4:UP 10 4:UP 10 4:C 70 4:C 70 4:C 70 4:C 70 10:UP state:moved 4:MENU 70 $LOAD0 state:loaded end"
+[ -f "$SAVE0" ] || fail "save-load: no savegam0.wl1"
+[ "$(field moved x)" != "$(field saved x)" ] || fail "save-load: did not move"
+[ "$(field loaded x)" = "$(field saved x)" ] || fail "save-load: at x $(field loaded x) after the load, saved at $(field saved x)"
+ls "$SAVES" | grep -q '\.tmp$\|\.bak$' && fail "save-load: a .tmp or .bak left: $(ls "$SAVES")"
+echo "ok   save-load: back where it was saved"
+
+# From the title: the menu (C), Load Game (3 down), slot 0
+TITLE_LOAD="$START 490 4:C 70 4:DOWN 10 4:DOWN 10 4:DOWN 10 4:C 70 4:C 210"
+cp "$SAVE0" "$RUN/save0.good"
+mv "$SAVE0" "$SAVE0.bak"
+run "$TITLE_LOAD state:loaded-bak end"
+[ "$(field loaded-bak x)" = "$(field saved x)" ] || fail "cut-bak: the save after a cut between renames didn't load"
+cmp -s "$SAVE0" "$RUN/save0.good" || fail "cut-bak: savegam0.wl1 not put back"
+echo "ok   cut-bak: put back and loaded"
+head -c 100 "$SAVE0" >"$SAVE0.tmp"
+run "$TITLE_LOAD state:loaded-tmp end"
+[ "$(field loaded-tmp x)" = "$(field saved x)" ] || fail "cut-tmp: the save beside a partial .tmp didn't load"
+echo "ok   cut-tmp: the partial .tmp left unread"
+rm -f "$SAVE0.tmp"
+
+# The menu opened in a game (Save Game on), back to the game, all lives lost (the shot brings E1L1's guard): from the
+# title's menu (C, its cursor on Back to Demo), Save Game (3 up) over slot 0 (A: yes) saves nothing (a dead game's save: no
+# weapon, its load drew from a NULL picture; patch 07)
+run "$NEW_GAME 4:MENU 70 4:C 70 4:A 420 4:A 420 4:A 420 4:A 420 420 state:over 4:C 70 4:UP 10 4:UP 10 4:UP 10 4:C 70 4:C 70 4:A 70 4:C 70 end"
+[ "$(field over screen)" = $TITLE_SCREEN ] || fail "game-over: not at the title after the last life"
+cmp -s "$SAVE0" "$RUN/save0.good" || fail "game-over: saved a lost game over slot 0"
+echo "ok   game-over: no Save Game out of a game"
+
+# A power-off in the level: the next start resumes there, once (after the signon's key); out of a level nothing is
+# stored
+RESUME="$SAVES/resume.sav"
+RESUMED="$START 210 state:resumed end"
+run "$NEW_GAME 10:UP state:walked power"
+grep -q "RESUME stored" "$LOG" || fail "power: nothing stored in the level"
+[ -f "$RESUME" ] || fail "power: no resume.sav"
+cp "$RESUME" "$RUN/resume.good"
+run "$RESUMED"
+[ "$(field resumed map)" = 0 ] && [ "$(field resumed x)" = "$(field walked x)" ] ||
+	fail "power: resumed at map $(field resumed map) x $(field resumed x), powered off at x $(field walked x)"
+[ -f "$RESUME" ] && fail "power: resume.sav still there once resumed"
+run "$START 490 state:after end"
+[ "$(field after screen)" = $TITLE_SCREEN ] || fail "power: the start after the resume shows $(field after screen), not the title"
+: >"$LOG"
+run "$START 490 power"
+grep -q "RESUME none" "$LOG" || fail "power: stored at the title"
+echo "ok   power: resumed once where it was, nothing stored at the title"
+
+# A resume file of another build (its version word, after the 4-byte magic): refused, removed, the title
+cp "$RUN/resume.good" "$RESUME"
+printf '\377\377\377\377' | dd of="$RESUME" bs=1 seek=4 conv=notrunc 2>/dev/null
+run "$START 490 state:stale end"
+[ "$(field stale screen)" = $TITLE_SCREEN ] || fail "resume-stale: $(field stale screen), not the title"
+[ -f "$RESUME" ] && fail "resume-stale: resume.sav left"
+echo "ok   resume-stale: refused"
+
+# A resume stored with another set: the stored file with the version word a wl6 one has (FNV-1a over the PC's build
+# id, "pc", and the extension), started with the shareware: refused (the only set at hand: Wolf4SDL checks a set's
+# files against its layout, renamed ones don't pass)
+python3 -I - "$RUN/resume.good" "$RESUME" <<'PY'
+import struct, sys
+def version(ext):
+    h = 2166136261
+    for c in b"pc" + ext:
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return struct.pack("<I", h)
+d = bytearray(open(sys.argv[1], "rb").read())
+if d[4:8] != version(b"wl1"):
+    sys.exit("resume-other: the stored version word isn't FNV-1a of \"pc\" \"wl1\"")
+d[4:8] = version(b"wl6")
+open(sys.argv[2], "wb").write(d)
+PY
+run "$START 490 state:other end"
+[ "$(field other map)" = -1 ] && [ "$(field other screen)" = $TITLE_SCREEN ] || fail "resume-other: resumed another set's"
+grep -q "Resume: refused" "$RUN/stdout" || fail "resume-other: not refused"
+echo "ok   resume-other: refused"
+
+# The soak: random buttons from the title. The game's own Quit is in reach (C+B, then A: yes): a run that quits
+# ends early and the next takes the time left
+echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"
+left=$((SOAK_MINUTES * 60 * 70)) seed=$SOAK_SEED
+while [ $left -gt 0 ]; do
+	: >"$LOG"
+	echo "  random:$left:$seed"
+	run "random:$left:$seed state:soak end" $((left / 70 + 600))
+	ms=$(field soak clock)
+	[ -n "$ms" ] || ms=$(field exit clock)
+	left=$((left - ms * 70 / 1000 - 1)) seed=$((seed + 1))
+done
+echo "ok   soak"
 echo "smoke test passed"
