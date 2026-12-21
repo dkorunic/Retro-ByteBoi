@@ -3,7 +3,8 @@
 `tools/build.sh` copies the `retro-go` submodule (never edited in place) to `build/retro-go/`, adds the
 `target/byteboi-2` target and applies `patches/*.diff` in name order without fuzz: a patch that no longer fits
 fails the build. Duke Nukem 3D's patches to the `chocolate_duke3D` submodule are in `duke3d/patches/`, applied the
-same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists.
+same way by `duke3d/tools/patch_duke.sh`, and OpenTyrian's to its submodule in `opentyrian/patches/`, by
+`opentyrian/tools/patch_opentyrian.sh`. Each patch's header says why it exists.
 
 ## retro-go and Doom (`patches/`)
 
@@ -98,6 +99,8 @@ same way by `duke3d/tools/patch_duke.sh`. Each patch's header says why it exists
   ROM, which lacks the fix for that chip's PSRAM bug, and some zips (Golden Axe, Gley Lancer) came out wrong, the
   same bytes every time: the games' own checksum check stopped them at a red screen. retro-go's bundled copy is
   used now, and the unpacked file is checked against the zip's CRC-32 (a damaged file is refused, not run).
+- 53: OpenTyrian (`opentyrian/`) is an app rg_tool.py builds and a launcher tab, Tyrian, listing `roms/tyrian`'s
+  `tyrian.exe` (the more-games image only: the tab shows where the app's partition is).
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
@@ -163,3 +166,28 @@ variables, used per sample on the other core), and a frame goes out over SPI whi
 held when the combo switched between the game and its menu, is ignored there until released (C+B's C was Enter in
 the menu it had just opened). Screens that wait for a key without drawing tell retro-go once a second that the app
 is alive (else pressing MENU there showed "App unresponsive", and holding it ended the app).
+
+## OpenTyrian (`opentyrian/patches/`)
+
+The `opentyrian` app (more-games image) is its platform layer (`opentyrian/port/`: a stand-in for the parts of SDL2
+the game uses, the frame, the buttons as keys, sound, resume) on the shared ByteBoi platform (`games/common/`:
+display, buttons, sound task, power management, from Duke's `main.c`), plus these patches to the game, applied into
+`build/retro-go/opentyrian/upstream`:
+
+- The Game Menu's help text is copied a row at a time (01: it copied a byte past each row, past the table at the
+  last; the PC test's ASan).
+- Saves and settings survive a power cut (02: written to `<name>.tmp`, then put in place; a `.bak` left by a cut is
+  put back before reading), as Doom's and Duke's.
+- The music synthesizer's vibrato on high notes is right (03: at the port's 11 kHz its step overflowed 32 bits;
+  the soak's UBSan).
+- The music synthesizer works through 128 samples at a time, not 512 (04: its three blocks, 6 KB, were on the
+  stack of the sound task, 3 KB, a crash at the first note in esp-emu; the sound is the same).
+- A level's start keeps its 64 KB screen copy and 9 KB map buffer off the stack (05: 76 KB at every level's start,
+  in a 24 KB main task; the PC's 8 MB stack hid it, the smoke test now checks every function's frame).
+- Resume on power-off (06): the game tells the platform where it is (the Game Menu, a level once its start has
+  saved, else nothing to keep), and a stored game loads at the next start as the title's Load Game does, once.
+
+Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/components/opentyrian/linker.lf`), its
+11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian
+itself would (it has no save inside a level): in a level the resume is that level's start.
+

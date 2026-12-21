@@ -15,11 +15,15 @@ tools/build.sh                        # -> build/retro-byteboi.bin and build/ret
 
 - `retro-go/`: git submodule, left untouched. `tools/build.sh` copies it to `build/retro-go/`, adds the
   `target/byteboi-2` target and applies `patches/*.diff` in order without fuzz (a patch that no longer fits fails
-  the build), adds our `duke3d` app, then builds the apps `partitions.csv` lists (`launcher`, `retro-core`,
-  `prboom-go`, `gwenesis`, `duke3d`) and a bootloader with retro-go's `rg_tool.py` and merges them with
+  the build), adds our `duke3d` and `opentyrian` apps, then builds the apps `partitions.csv` and
+  `partitions-more.csv` list (`launcher`, `retro-core`, `prboom-go`, `gwenesis`, `duke3d`; `opentyrian`) and a bootloader with retro-go's `rg_tool.py` and merges them with
   `partitions.csv`, each app at its partition's offset (the build fails when one outgrows its partition).
 - `chocolate_duke3D/`: git submodule, left untouched; `duke3d/`: the Duke Nukem 3D app, its platform layer
   (`duke3d/port/`) on retro-go (`duke3d/main/main.c`) and `duke3d/patches/*.diff`, applied the same way.
+- `opentyrian/upstream/`: git submodule (OpenTyrian), left untouched; `opentyrian/`: the more-games image's
+  OpenTyrian app, its platform layer (`opentyrian/port/`: a stand-in for the SDL2 it uses) and
+  `opentyrian/patches/*.diff`. `games/common/`: the platform the more-games image's ports share (display, buttons,
+  sound task, power management and resume; Duke's `main.c` made generic), a component in the retro-go tree.
 - `target/byteboi-2/`: the retro-go target (pins and settings from CircuitMess's ByteBoi-Library).
 
 ## First test on a device
@@ -72,6 +76,10 @@ tools/make_demo.sh                              # -> demo.gif: Freedoom 1's DEMO
 duke3d/tools/get_shareware.sh                   # Duke Nukem 3D shareware into duke3d/data/
 duke3d/tools/smoke_test.sh                      # ~9 minutes: Duke Nukem 3D under ASan/UBSan
 duke3d/tools/make_demo.sh <grp>                 # -> duke3d/demo.gif: the full game's DEMO1 (cmake, Pillow, gifsicle)
+opentyrian/tools/get_data.sh                    # Tyrian 2.1 (freeware) into opentyrian/data/
+opentyrian/tools/smoke_test.sh                  # ~2 minutes: OpenTyrian under ASan/UBSan
+opentyrian/tools/make_data.sh <dir>             # -> <dir>/tyrian-data.zip: roms/tyrian for the SD card (zip)
+opentyrian/tools/make_launcher_images.py        # redraws opentyrian/launcher/*.png, the Tyrian tab (Pillow, DejaVu)
 ```
 
 Doom's smoke test plays each IWAD's attract loop until every demo has played to its end (11 and 5 minutes of
@@ -94,11 +102,19 @@ mid-write) coming back as the one before; a resume record of another GRP left al
 menu writing its settings once, whole. The engine's idioms on valid memory are in `duke3d/tools/ubsan.supp`, with
 the reasons.
 
-Both smoke tests end with a soak: 2 hours of game time (`SOAK_MINUTES`; Doom's for each IWAD) of the ByteBoi's
+OpenTyrian's smoke test likewise (`opentyrian/tools/pc/pc_platform.c`, Tyrian 2.1's data): first that no function's
+stack frame is over 16 KB (GCC's `-fstack-usage`: the device's main task has 24 KB, the PC's 8 MB would never show
+it) and that the OPL synthesizer plays high notes with vibrato at the port's 11 kHz under UBSan
+(`opentyrian/tools/opl_test.c`); then the title and its music, a held button selecting once, a new game into the
+first level (moving, firing, its menu), a save from the Game Menu loaded back from the title, the save after both
+power cuts, and the power-off: in a level, resumed once at the next start (at the Game Menu before it, as after a
+death), at the Game Menu resumed there, at the title nothing.
+
+The smoke tests end with a soak: 2 hours of game time (`SOAK_MINUTES`; Doom's for each IWAD) of the ByteBoi's
 buttons pressed at random, menus included, with a random map and skill every 2 minutes in Doom. A run that quits
 from the game's own menu ends early; the next run starts with the time that is left. The seed is printed, and
-`SOAK_SEED=<n>` repeats a run. On the virtual clock that is about 12 minutes of a PC for Doom's two IWADs and 8
-for Duke.
+`SOAK_SEED=<n>` repeats a run. On the virtual clock that is about 12 minutes of a PC for Doom's two IWADs, 8 for
+Duke and 1 for Tyrian.
 `tools/soak_forever.sh` runs both smoke tests again and again on new seeds for as long as you leave it: Duke one
 run at a time, with `DOOM_WORKERS` (4) Doom loops alongside. A loop stops at its first failure and keeps that run's
 log; `build/soak/summary` has a line per run and the `SOAK_SEED` that repeats a failure.
@@ -111,16 +127,19 @@ Duke's comes from the full game (Plutonium Pak 1.4 or Atomic Edition): the share
 
 `tools/emu_test.sh` boots the built images (`build/retro-byteboi.bin`, `build/retro-byteboi-more.bin`) in
 [esp-emu](https://github.com/espressif/esp-emulator), Espressif's ESP32 emulator: the chip's ROM, the bootloader
-and the apps as flashed, with an SD card image. Three runs, each as another revision (its eFuses): the launcher as
+and the apps as flashed, with an SD card image. Three runs on the main image, each as another revision (its eFuses): the launcher as
 a v1.1 (SD card on SPI), Doom on Freedoom as a v2.6 (SDMMC) playing its title demo, Duke Nukem 3D's shareware as a
-v2.0 (SPI) up to its title and music; and two on the more-games image: its launcher as a v2.6 with a card last
+v2.0 (SPI) up to its title and music; and four on the more-games image: its launcher as a v2.6 with a card last
 used with the main image (its `boot.json` naming Duke, which isn't there: the launcher must stay up, without Duke's
-tab), and Doom from that image's partition as a v2.0. A run fails on a crash, a reboot, an error in the log, a missing step, or
+tab, with Tyrian's), OpenTyrian with Tyrian's data as a v2.6 up to its title, music and then its demo (a level: the
+run is 150 s longer, the title waits 30 s), OpenTyrian without its data as a v2.0 (it says so), and Doom from that
+image's partition as a v2.0. Every card's `retro-go/cache/clock.bin` sets mid-June (esp-emu's clock has the host's
+date, and December would stop Tyrian at its Christmas question). A run fails on a crash, a reboot, an error in the log, a missing step, or
 less than 2 KB of the game's stack left (768 bytes for the other tasks). It runs in an ESP-IDF shell:
 
 ```shell
 tools/get_esp_emu.sh    # esp-emu 1.5.0 into build/esp-emu (Linux x86_64, SHA-256 checked)
-tools/emu_test.sh       # ~5.5 minutes; needs the WAD and GRP above
+tools/emu_test.sh       # ~10 minutes; needs the WAD, the GRP and Tyrian's data above; ONLY="<run> ..." for some
 ```
 
 The emulator doesn't model the timing of the ESP32's caches, flash or SPI bus, so its frame rates say nothing
@@ -128,9 +147,10 @@ about the device's; the screen, the buttons and the speaker aren't emulated eith
 
 ## CI and the browser installer
 
-CI (`.github/workflows/build.yml`) runs the smoke test on every push and pull request, then builds the firmware
-with `tools/build.sh` in the `espressif/idf:v5.4.1` image and boots it in the emulator (`tools/emu_test.sh`); on
-`v*` tags it attaches `retro-byteboi.bin` and `retro-byteboi-more.bin` to a release and deploys the browser
+CI (`.github/workflows/build.yml`) runs the smoke tests (Doom's, Duke's, Tyrian's) on every push and pull request,
+then builds the firmware with `tools/build.sh` in the `espressif/idf:v5.4.1` image and boots it in the emulator
+(`tools/emu_test.sh`); on `v*` tags it attaches `retro-byteboi.bin`, `retro-byteboi-more.bin` and
+`tyrian-data.zip` (`opentyrian/tools/make_data.sh`) to a release and deploys the browser
 installer to GitHub Pages. `web/build.sh <dir> <retro-byteboi.bin> <retro-byteboi-more.bin> <version>` assembles
 that site (the page, both whole images with a manifest each, ESP Web Tools
 from npm checked against a pinned hash). Pages must be set to "GitHub Actions" and the `github-pages` environment
