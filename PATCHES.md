@@ -206,5 +206,6 @@ the PICO-8 drawing calls on a 128x128 frame, the buttons, sound effects and musi
 
 Outside the patches: retro-go scales the frame to 240x240 (its filter Off at the first start: nearest neighbour);
 the music is upstream's Ogg files converted to raw 16-bit (`celeste/tools/make_data.sh`, on stb_vorbis) and read
-from the card by the sound task, outside the audio lock; the resume file holds the game's state, the camera, the
+from the card ahead of the mixer by a task of its own (games/common's `audio_read` hook: the sound task never
+waits for the card, a slow one drops the music out); the resume file holds the game's state, the camera, the
 music and the frame as shown, refused from another build (the state holds a pointer).

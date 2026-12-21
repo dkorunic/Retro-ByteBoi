@@ -7,13 +7,13 @@
 //   shot:NAME    writes the frame to NAME.ppm          SELECT, MENU, OPTION, joined by +; C is START)
 //   random:N:SEED  N frames of the buttons at random, seeded (the soak): new ones every 10 frames
 //   state:NAME   prints a STATE line named NAME: frames shown, the shown frame's CRC-32 (with its palette), audio
-//                samples mixed that weren't 0, the clock in ms, the slow reads' time on the sound thread, the CRC-32
+//                samples mixed that weren't 0, the clock in ms, the slow reads' time on the reader thread, the CRC-32
 //                of the sound mixed
 //   end          prints a STATE line and exits 0 (the game's own exit is exit 0 too, with a STATE line named exit)
 //   power        a power-off: at the next frame (port_game_loop), prints a STATE line named power, stores the game to
 //                resume (port/resume.c), prints "RESUME stored" or "RESUME none" and exits 0
-//   slowsd:N     from here on each read of a file once the first frame is shown takes N ms: on the sound thread
-//                (port_audio_mix) the sound is late, elsewhere the game waits (the virtual clock moves on)
+//   slowsd:N     from here on each read of a file once the first frame is shown takes N ms: the reader thread
+//                (port_audio_read) falls behind, elsewhere the game waits (the virtual clock moves on)
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +34,9 @@ static bool ended, power_due;
 static uint32_t sound_crc;
 static int slow_ms;   // slowsd:
 static bool in_mix;   // port_audio_mix runs (the sound thread)
-static long late_ms; // the sound thread's reads under slowsd:
+static bool in_read;  // port_audio_read runs (the reader thread)
+static long late_ms; // the reader thread's reads under slowsd:
+static int64_t reader_free_us; // the reader thread is busy (a slow read) until then
 static uint32_t random_state; // random:'s generator (xorshift32), 0 when not in a random step
 static int64_t random_next_us;
 #define FRAME_US (1000000 / 30)
@@ -51,6 +53,15 @@ static void advance(int64_t us)
     {
         static int16_t buf[2 * PORT_AUDIO_RATE / 100 + 2];
         int n = audio_rate / 100;
+        // The reader thread first, as far as its time allows: it fills the ring until there's nothing to do
+        while (reader_free_us <= audio_mixed_us)
+        {
+            in_read = true;
+            bool more = port_audio_read();
+            in_read = false;
+            if (!more)
+                break;
+        }
         in_mix = true;
         port_audio_mix(buf, n);
         in_mix = false;
@@ -280,15 +291,18 @@ const char *port_build_id(void) { return "pc"; }
 size_t __real_fread(void *ptr, size_t size, size_t n, FILE *f);
 size_t __wrap_fread(void *ptr, size_t size, size_t n, FILE *f)
 {
-    if (in_mix && audio_lock_depth)
+    if (in_mix) // the sound thread must never wait for the card: the output would run dry (it repeats on the device)
     {
-        fprintf(stderr, "a file read on the sound thread under the audio lock\n");
+        fprintf(stderr, "a file read on the sound thread\n");
         abort();
     }
     if (slow_ms && frames_shown)
     {
-        if (in_mix)
+        if (in_read)
+        {
             late_ms += slow_ms;
+            reader_free_us = (reader_free_us > audio_mixed_us ? reader_free_us : audio_mixed_us) + slow_ms * 1000LL;
+        }
         else
             clock_us += (int64_t)slow_ms * 1000; // the game waits: no mixing from inside a read
     }

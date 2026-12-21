@@ -44,6 +44,7 @@ void app_main(void)
         .main = &celeste_app_main,
         .in_progress = &port_game_in_progress, // port/resume.c: the next start loads it
         .resume_store = &port_resume_store,
+        .audio_read = &port_audio_read, // port/audio.c: the music, from the card
     };
     byteboi_game_run(&game);
 }

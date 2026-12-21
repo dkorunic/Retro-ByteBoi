@@ -67,10 +67,12 @@ const char *port_build_id(void);
 
 // Sound: the platform starts its output at PORT_AUDIO_RATE, then calls port_audio_mix() (port/audio.c) for each
 // buffer, from its own thread; port_audio_lock (recursive) guards the voices. port_audio_start/stop are called under
-// it. The music is read from the card in port_audio_mix, outside the lock: a slow card holds up the sound, never the
-// game.
+// it. The music is read from the card by port_audio_read, which the platform calls from a thread of its own (again
+// at once while it returns true, else after a while), into a ring port_audio_mix takes from: a slow card leaves the
+// music out for a while, never holds up the game or the sound thread.
 void port_audio_start(int sample_rate);
 void port_audio_stop(void);
 void port_audio_lock(void);
 void port_audio_unlock(void);
 void port_audio_mix(int16_t *stereo, int frames); // interleaved left/right
+bool port_audio_read(void);

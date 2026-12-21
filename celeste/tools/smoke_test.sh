@@ -6,8 +6,8 @@
 #   stack         no function's stack frame over 16 KB
 #   title         the title screen shown, its music mixed
 #   partial-data  a sound effect and a music file missing: the same title, each named in the log, no fault
-#   slowsd        every file read 50 ms slow (over a frame): the title's frames on time (no read holds the game up),
-#                 sound mixed
+#   slowsd        every file read 50 ms slow (over a frame): the title's frames on time (no read holds the game up;
+#                 the sound thread never reads: the PC platform aborts on that), sound mixed
 #   held-across   A held from the title into the first room: as A pressed afresh there (one jump, nothing stuck)
 #   play          moving, jumping, dashing in the first room: the screen changes, the dash's sound is mixed
 #   pause         C pauses (the screen holds), C again plays on
@@ -83,7 +83,7 @@ run "30 slowsd:50 60 state:slow end"
 audio=$(field slow audio) late=$(field slow late)
 [ "${audio%%/*}" -gt 0 ] || fail "slowsd: no sound mixed"
 [ "$late" -gt 0 ] || fail "slowsd: the music read nothing from the card"
-echo "ok   slowsd: frames on time, sound mixed, ${late} ms of slow reads on the sound thread"
+echo "ok   slowsd: frames on time, sound mixed, ${late} ms of slow reads on the reader thread"
 
 # A held from the title (its start) into the first room, against A pressed again before the player appears there
 run "90 302:A state:held-long end"
