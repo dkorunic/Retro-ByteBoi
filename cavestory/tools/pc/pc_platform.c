@@ -8,8 +8,8 @@
 //   random:N:SEED  N ticks of the buttons at random, seeded (the soak): new ones every 10 ticks; every 2 minutes of
 //                play another stage (port_switch_stage at tile 16, 16, as the console's warp)
 //   state:NAME   prints a STATE line named NAME: frames shown, the shown frame's CRC-32, audio samples mixed that
-//                weren't 0, the clock in ms, the CRC-32 of the sound mixed, the bytes allocated, and the game
-//                (port_where: the mode, stage=-1 out of play)
+//                weren't 0, the clock in ms, the CRC-32 of the sound mixed, the bytes allocated, the longest mixer
+//                call so far (mix=, us of CPU), and the game (port_where: the mode, stage=-1 out of play)
 //   stage:N:X:Y  leaves the stage for stage N, the player at tile X, Y (port_switch_stage: in play only)
 //   console:CMD  runs CMD (_ for a space) in NXEngine's debug console (port_console): console:giveweapon_2
 //   end          prints a STATE line and exits 0 (the game's own exit is exit 0 too, with a STATE line named exit)
@@ -49,6 +49,10 @@ uint8_t *port_framebuffer(void) { return (uint8_t *)frame; }
 static int64_t audio_mixed_us; // the clock up to which sound is mixed
 static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n);
 
+// The longest a mixer call took, in this thread's CPU time: the device's sound task has the I2S output's ~32 ms of
+// queued buffers to mix the next in, the game waits on its lock meanwhile (a PC is some 50 times faster)
+static long mix_max_us;
+
 static void advance(int64_t us)
 {
     clock_us += us;
@@ -56,7 +60,15 @@ static void advance(int64_t us)
     {
         static int16_t buf[2 * PORT_AUDIO_RATE / 100 + 2];
         int n = audio_rate / 100;
+        while (port_audio_read()) // the device's reader task, ahead of the mixer: Organya's due beats
+            ;
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t0);
         port_audio_mix(buf, n);
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t1);
+        long us = (long)(t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000;
+        if (us > mix_max_us)
+            mix_max_us = us;
         for (int i = 0; i < 2 * n; i++)
             audio_nonzero += buf[i] != 0;
         sound_crc = crc32_update(sound_crc, (const uint8_t *)buf, 2 * n * sizeof(*buf));
@@ -152,9 +164,9 @@ static void print_state(const char *name)
 {
     char where[160];
     port_where(where, sizeof(where));
-    fprintf(stderr, "STATE %s frame=%ld screen=%08x audio=%ld/%ld clock=%lld sound=%08x heap=%ld %s\n", name,
+    fprintf(stderr, "STATE %s frame=%ld screen=%08x audio=%ld/%ld clock=%lld sound=%08x heap=%ld mix=%ld %s\n", name,
             frames_shown, (unsigned)screen_crc(), audio_nonzero, audio_frames, (long long)(clock_us / 1000),
-            (unsigned)sound_crc, heap_bytes(), where);
+            (unsigned)sound_crc, heap_bytes(), mix_max_us, where);
 }
 
 static void exit_state(void)
@@ -311,6 +323,24 @@ uint32_t port_buttons(void)
     // As the device's power_tick: nothing to store, off at once; no frame to store from in 15 s, off without
     if (power_due && (!port_game_in_progress() || clock_us - power_at > 15000000))
         power_off(false);
+    // As games/common's: OPTION, and MENU held 500 ms, open retro-go's menus (closed at once here), which take the
+    // keys: the game reads none that time
+    static int64_t menu_since;
+    if (step_keys & PORT_KEY_OPTION)
+    {
+        port_skip_time();
+        return 0;
+    }
+    if (!(step_keys & PORT_KEY_MENU))
+        menu_since = 0;
+    else if (!menu_since)
+        menu_since = clock_us;
+    else if (clock_us - menu_since >= 500000)
+    {
+        port_skip_time();
+        menu_since = 0;
+        return 0;
+    }
     return step_keys;
 }
 

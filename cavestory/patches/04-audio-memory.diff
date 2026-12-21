@@ -1,19 +1,30 @@
 Retro-ByteBoi: the sound in the ByteBoi's 4 MB of PSRAM (9.4 MB on the PC before; the smoke test's heap step).
 Sound effects stay 8-bit mono, mixed as they play by sslib (SSEnqueueChunk8; S16 stereo copies were 5 MB), the
 stream sounds 40 and 41 at their rendered pitch, played 5 and 6 times a sample (pxt_ChangePitch's copies were
-485 KB; the cache's magic changes: an upstream cache holds those copies). Organya makes one beat at a time,
-the mixer the next as one finishes (OrgBufferFinished, under the audio lock), not org_run in the game's tick:
-2 s of 16 channels' buffers were 2.8 MB, and a stage loading from the SD card outlasts a beat. Its synthesis in
-float, not double (the ESP32's FPU is single precision; double is libgcc's soft-float per operation). Songs
-up to 1024 notes a track (the longest is 593; 5000 kept 640 KB of notes), 16 chunks a channel (181: 81 KB).
-sslib's lock count is gone: the port's lock is recursive, and a count shared unlocked by the game and the
-mixer's callbacks could let the game skip the lock. A drum's
-end stops its synthesis at the last sample, not one past it (upstream read the next: float's rounding of
-the drum's sample count lands there).
+485 KB; the cache's magic changes: an upstream cache holds those copies). Organya keeps two buffers of one beat:
+2 s of 16 channels' buffers were 2.8 MB. As the mixer finishes one (OrgBufferFinished, under the audio lock) it
+only counts it; org_fill, from the platform's reader task (port_audio_read), makes its next beat while the other
+plays, outside the audio lock (gen_lock keeps the song still: org_start and org_stop take it), and queues it.
+Not the mixer: a beat is up to 16 tracks of synthesis (1.4 ms of a PC's CPU, the smoke test's mixer check), and
+the device's output would run dry while the game waited on the lock; not org_run in the game's tick: a stage
+loading from the SD card outlasts a beat. org_start makes its two beats before taking the audio lock. The
+synthesis in float, not double (the ESP32's FPU is single precision; double is libgcc's soft-float per
+operation). Songs up to 1024 notes a track (the longest is 593; 5000 kept 640 KB of notes), 16 chunks a channel
+(181: 81 KB). sslib's lock count is gone: the port's lock is recursive, and a count shared unlocked by the game
+and the mixer's callbacks could let the game skip the lock. A drum's end stops its synthesis at the last sample,
+not one past it (upstream read the next: float's rounding of the drum's sample count lands there).
 
 --- a/sound/org.cpp
 +++ b/sound/org.cpp
-@@ -27,7 +27,6 @@
+@@ -5,6 +5,7 @@
+ #include <string.h>
+ #include <math.h>
+ #include <endian.h>
++#include <pthread.h>
+ 
+ #include "../common/basics.h"
+ #include "org.h"
+@@ -27,7 +28,6 @@
  
  static stSong song;
  
@@ -21,15 +32,20 @@ the drum's sample count lands there).
  
  static int buffer_beats;				// # of beats to cache ahead in each buffer
  static int buffer_samples;				// how many samples are in each outbuffer
-@@ -40,7 +39,6 @@
+@@ -40,7 +40,11 @@
  } final_buffer[2];
  
  static uint8_t current_buffer;
 -static bool buffers_full;
++// Beats are made by org_fill, from the platform's reader task (port_audio_read), never in the mixer: the mixer only
++// counts the buffers it finished (beats_due, under the audio lock). gen_lock keeps the song still while a beat is made
++// (org_start, org_stop and org_fill take it; never under the audio lock: org_fill takes that inside it).
++static pthread_mutex_t gen_lock = PTHREAD_MUTEX_INITIALIZER;
++static int beats_due;
  
  static int OrgVolume;
  
-@@ -87,7 +85,7 @@
+@@ -87,7 +91,7 @@
  
  // given an instrument pitch and a note, returns the sampling rate that the
  // wavetable sample should be played at in order to seem as if it is a recording of that note.
@@ -38,7 +54,7 @@ the drum's sample count lands there).
  {
  	return ((instrument_pitch - 1000.0)/100.0 + pitch[note])*44100/1550;
  }
-@@ -95,13 +93,13 @@
+@@ -95,13 +99,13 @@
  // converts a time in milliseconds to that same time length in samples
  static int MSToSamples(int ms)
  {
@@ -54,16 +70,16 @@ the drum's sample count lands there).
  }
  
  
-@@ -341,6 +339,8 @@
+@@ -341,6 +345,8 @@
  
  char org_load(char *fname)
  {
-+	org_stop();		// (the mixer makes music into the buffers this frees)
++	org_stop();		// (org_fill makes music into the buffers this frees)
 +
  static const char *magic = "Org-02";
  char buf[8];
  FILE *fp;
-@@ -372,7 +372,7 @@
+@@ -372,7 +378,7 @@
  	}
  	
  	// compute how long the last beat of a note should be (it should not use up the whole beat)
@@ -72,7 +88,7 @@ the drum's sample count lands there).
  	
  	// not actually used in this module, but the larger program might want to know this
  	song.beats_per_bar = (song.beats_per_step * song.steps_per_bar);
-@@ -448,8 +448,8 @@
+@@ -448,8 +454,8 @@
  	song.samples_per_beat = MSToSamples(song.ms_per_beat);
  	song.note_closing_samples = MSToSamples(song.ms_of_last_beat_of_note);
  	// take the suggestion on cache ahead time (which is in ms) and figure out how many beats that is
@@ -83,33 +99,81 @@ the drum's sample count lands there).
  	
  	// now figure out how many samples that is.
  	buffer_samples = (buffer_beats * song.samples_per_beat);
-@@ -512,17 +512,20 @@
- 	// fill the first buffer and play it to jumpstart the playback cycle
- 	//lprintf(" ** org_start: Jumpstarting buffer cycle\n");
+@@ -495,7 +501,8 @@
+ // start the currently-loaded track playing at beat startbeat.
+ bool org_start(int startbeat)
+ {
+-	org_stop();		// stop any old music
++	pthread_mutex_lock(&gen_lock);
++	org_stop_locked();		// stop any old music
+ 	
+ 	// set all the note-tracking stuff to starting values
+ 	song.beat = startbeat;
+@@ -509,34 +516,68 @@
+ 		note_channel[i].length = 0;
+ 	}
+ 	
+-	// fill the first buffer and play it to jumpstart the playback cycle
+-	//lprintf(" ** org_start: Jumpstarting buffer cycle\n");
++	// make both buffers' beats (not playing: the mixer leaves the song alone), then play them under the audio lock;
++	// org_fill makes each next one as the mixer finishes one
++	current_buffer = 0;
++	generate_music();
++	current_buffer = 1;
++	generate_music();
++	current_buffer = 0;
  	
 +	SSLockAudio();
  	song.playing = true;
  	song.fading = false;
++	beats_due = 0;
  	
  	song.volume = OrgVolume;
  	SSSetVolume(ORG_CHANNEL, song.volume);
- 	
+-	
 -	// kickstart the first buffer
-+	// kickstart both buffers: the mixer refills each as it finishes
- 	current_buffer = 0;
- 	generate_music();
+-	current_buffer = 0;
+-	generate_music();
  	queue_final_buffer();
 -	buffers_full = 0;				// tell org_run to generate the other buffer right away
-+	generate_music();
 +	queue_final_buffer();
 +	SSUnlockAudio();
++	pthread_mutex_unlock(&gen_lock);
  	
  	return 0;
  }
-@@ -531,12 +534,14 @@
+ 
++// make the beat of a buffer the mixer finished, outside the audio lock, and queue it (the platform's reader task,
++// port_audio_read). True if another is due: call again.
++bool org_fill(void)
++{
++	pthread_mutex_lock(&gen_lock);
++	SSLockAudio();
++	bool due = song.playing && beats_due > 0;
++	SSUnlockAudio();
++	if (due)
++	{
++		generate_music();		// into final_buffer[current_buffer]: the one finished first
++		SSLockAudio();
++		queue_final_buffer();
++		due = --beats_due > 0;
++		SSUnlockAudio();
++	}
++	pthread_mutex_unlock(&gen_lock);
++	return due;
++}
++
+ 
  // pause/stop playback of the current song
  void org_stop(void)
  {
++	pthread_mutex_lock(&gen_lock);		// a beat being made finishes first: the caller may free the song next
++	org_stop_locked();
++	pthread_mutex_unlock(&gen_lock);
++}
++
++static void org_stop_locked(void)
++{
 +	SSLockAudio();
  	if (song.playing)
  	{
@@ -121,25 +185,24 @@ the drum's sample count lands there).
  }
  
  bool org_is_playing(void)
-@@ -635,10 +640,15 @@
+@@ -635,10 +676,14 @@
  }
  
  
 -// callback from sslib when a buffer is finished playing.
-+// callback from sslib when a buffer is finished playing: the next beat, made by the mixer (under the audio
-+// lock), not by org_run in the game's tick, whose stalls (a stage loading from the SD card) would outlast it.
++// callback from sslib when a buffer is finished playing (the mixer, under the audio lock): org_fill makes its next
++// beat while the other buffer plays. Not the mixer (a beat is up to 16 tracks of synthesis: the device's output
++// would run dry meanwhile, and the game wait on the lock) nor org_run in the game's tick (a stage loading from the
++// SD card outlasts a beat).
  static void OrgBufferFinished(int channel, int buffer_no)
  {
 -	buffers_full = false;
 +	if (song.playing)
-+	{
-+		generate_music();
-+		queue_final_buffer();
-+	}
++		beats_due++;
  }
  
  /*
-@@ -651,20 +661,20 @@
+@@ -651,20 +696,20 @@
  //	the whole sound (volume_ratio)
  //  just the left channel (volume_left_ratio)
  //  just the right channel (volume_right_ratio)
@@ -165,7 +228,7 @@ the drum's sample count lands there).
  		*volume_right_ratio = 1.00f;
  	}
  	else
-@@ -679,11 +689,11 @@
+@@ -679,11 +724,11 @@
  // if ratio is 0.00, it will return exactly sample1.
  // if ratio is 1.00, it will return exactly sample2.
  // and if ratio is something like 0.5, it will mix the samples together.
@@ -181,7 +244,7 @@ the drum's sample count lands there).
  	return (s1 + s2);
  }
  
-@@ -734,12 +744,12 @@
+@@ -734,12 +779,12 @@
  // total_ms: the maximum length the note will play for (controls buffer allocation length)
  static void note_open(stNoteChannel *chan, int wave, int pitch, int note)
  {
@@ -196,7 +259,7 @@ the drum's sample count lands there).
  	
  	chan->wave = wave;
  	chan->phaseacc = 0;
-@@ -755,11 +765,11 @@
+@@ -755,11 +800,11 @@
  static void note_gen(stNoteChannel *chan, int num_samples)
  {
  int i;
@@ -211,7 +274,7 @@ the drum's sample count lands there).
  
  	wave = chan->wave;
  	
-@@ -829,16 +839,16 @@
+@@ -829,16 +874,16 @@
  static int drum_open(int m_channel, int wave, int note)
  {
  stNoteChannel *chan = &note_channel[m_channel];
@@ -231,7 +294,7 @@ the drum's sample count lands there).
  	
  	// precompute volume and panning values since they're the same over the length of the drum
  	ComputeVolumeRatios(chan->volume, chan->panning, &chan->master_volume_ratio, &chan->volume_left_ratio, &chan->volume_right_ratio);
-@@ -854,11 +864,11 @@
+@@ -854,11 +899,11 @@
  static void drum_gen(int m_channel, int num_samples)
  {
  stNoteChannel *chan = &note_channel[m_channel];
@@ -246,7 +309,7 @@ the drum's sample count lands there).
  int i;
  
  	volume_ratio = chan->master_volume_ratio;
-@@ -885,9 +895,10 @@
+@@ -885,9 +930,10 @@
  		chan->samples_so_far++;
  		
  		chan->phaseacc += chan->sample_inc;
@@ -259,7 +322,7 @@ the drum's sample count lands there).
  			break;
  		}
  	}
-@@ -899,16 +910,6 @@
+@@ -899,16 +945,6 @@
  	if (!song.playing)
  		return;
  	
@@ -287,7 +350,16 @@ the drum's sample count lands there).
  static int MSToSamples(int ms);
  static int SamplesToMS(int samples);
  static bool load_drumtable(const char *pxt_path);
-@@ -52,8 +52,8 @@
+@@ -44,6 +44,8 @@
+ static bool init_buffers(void);
+ static void free_buffers(void);
+ bool org_start(int startbeat);
++bool org_fill(void);
++static void org_stop_locked(void);
+ void org_stop(void);
+ bool org_is_playing(void);
+ void org_fade(void);
+@@ -52,8 +54,8 @@
  static void mix_buffers(void);
  static void queue_final_buffer(void);
  static void OrgBufferFinished(int channel, int buffer_no);

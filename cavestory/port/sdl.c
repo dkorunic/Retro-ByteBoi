@@ -24,7 +24,11 @@ Uint32 SDL_GetTicks(void)
     return (Uint32)(last_us / 1000);
 }
 void SDL_Delay(Uint32 ms) { port_sleep_us(ms > 1000000 ? 1000000000 : (int)ms * 1000); }
-void port_skip_time(void) { skip_due = 1; }
+void port_skip_time(void) // after retro-go's menus, which took the keys
+{
+    skip_due = 1;
+    port_input_menu_closed();
+}
 
 // Pixels: RGB565 with its bytes swapped (the display's big-endian on a little-endian CPU)
 static inline Uint16 swap16(Uint16 v) { return (Uint16)(v << 8 | v >> 8); }

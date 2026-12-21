@@ -44,6 +44,7 @@ void app_main(void)
         .main = &cavestory_app_main,
         .in_progress = &port_game_in_progress, // port/resume.cpp: the next start loads it (patch 07)
         .resume_store = &port_resume_store,
+        .audio_read = &port_audio_read, // Organya's beats, outside the mixer (patch 04)
     };
     byteboi_game_run(&game);
 }

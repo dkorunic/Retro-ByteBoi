@@ -262,18 +262,20 @@ opens, the buttons, the resume), on the shared ByteBoi platform (`games/common/`
   that can't fly took the flying frame, past its sprite's frames; and, with the ESP32's unsigned `char`, a key list's
   -1 end marker.
 - The sound in 4 MB of PSRAM (04; 9.4 MB on the PC before): sound effects stay 8-bit mono, mixed as they play;
-  Organya makes one beat at a time from the mixer's callback (2 s of buffers were 2.8 MB), in float, not double;
+  Organya keeps two one-beat buffers (2 s of buffers were 2.8 MB), the next beat made outside the mixer by the
+  platform's reader task while the other plays (in the mixer it held the audio lock for a whole beat's synthesis),
+  in float, not double;
   songs up to 1024 notes a track; a drum's synthesis stops at its last sample, not one past it.
 - The sprite sheets freed at every stage load (05): all of them come to 3 MB.
 - Power-safe profiles and settings (06): Doom's patch 16 scheme through `port/saves.c`; a `.bak` is put back before
   a save file is read.
 - Resume (07): the game kept across a power-off, stored at the top of a tick and loaded at the next start as the
-  title's Load loads a save.
+  title's Load loads a save (where the player was; the stage's enemies as they start).
 
 Outside the patches: the screen is the game's own 320x240, drawn in RGB565 (16-bit surfaces: the sprites keep
 their colours); sound 22050 Hz. The buttons are key events (`port/input.c`: C tapped alone the inventory, C with a
 direction the weapons and the map, C+B the pause screen, where A, B and C+B resume and its quit, reset and options
-keys are left off). Relative paths go to the data folder, `.` and `..` resolved (FatFs has neither: sprites.sif
+keys are left off: NXEngine's options menu can't be reached). Relative paths go to the data folder, `.` and `..` resolved (FatFs has neither: sprites.sif
 names `../endpic/pixel.bmp`); the settings, profiles and resume file to `saves/cavestory`. The resume file is a
-profile behind a version word (the build's), refused from another build; a stored game restarts its stage at the
-entrance, as a load does. The settings are the game's own, written as they change.
+profile behind a version word (the build's), refused from another build; a stored game loads as a save does: the
+player where they were, the stage's enemies back at their start. The settings are the game's own, written as they change.

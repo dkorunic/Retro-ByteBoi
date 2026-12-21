@@ -133,9 +133,9 @@ NXEngine 1.0.0.6, Caitlin Shaw's rewrite of its engine (see the licence note bel
 translation's data, what NXEngine extracts from its `Doukutsu.exe`, and the sounds rendered ahead;
 `cavestory/tools/make_data.sh <dir>` makes the same from the freeware release). The launcher's Cave Story tab lists
 `stage.dat`: start that. The game's own 320x240 fills the screen; sound and its Organya music at 22 kHz. Saves are
-the game's own (its save points, the title's Load); settings are kept as they change. A power-off during play
-resumes at the next start (once), at the entrance of the stage it was in, as a load does; with the inventory or the
-map open it waits up to 15 s for play to come back, then goes without.
+the game's own (its save points, the title's Load). A power-off during play resumes at the next start (once) where
+it was, as a load does (the stage's enemies back at their start); with the inventory or the map open it waits up to
+15 s for play to come back, then goes without.
 
 ### Emulator ROMs
 
@@ -199,8 +199,8 @@ after their level (no keyboard).
 - Multiplayer: built without networking.
 - retro-go's save states in Doom, Duke, Tyrian, Celeste, Wolfenstein 3D and Cave Story: use the games' own save
   slots (Celeste: the resume after a power-off).
-- Cave Story's pause screen's quit, reset and options keys: retro-go's menu (C + B held) quits; its options are the
-  title's.
+- Cave Story's pause screen's quit, reset and options keys: retro-go's menu (C + B held) quits; NXEngine's options
+  (its music switch, ...) can't be reached.
 - Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
   RAM is written).
 

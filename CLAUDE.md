@@ -469,12 +469,17 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   before a save is read. Buttons (`port/input.c`): A Z jump, B X fire, C tapped alone Q inventory (sent as C goes up,
   one read per poll round: the game's `while (SDL_PollEvent)` saw a down and up in one poll), C+Left/Right A/S
   weapons, C+Down W map, C+B Escape (pause; on it A, B and C+B send F1, resume: its Escape quits, F2 resets, F3
-  options are left off). The build needs `__INT32_TYPE__=int` (Duke's). Patches: 01 port (nx_main, no debug.txt,
+  options are left off: NXEngine's options menu is unreachable; a retro-go menu, `port_skip_time`, cancels C's
+  pending tap: C then Up opened the inventory). The build needs `__INT32_TYPE__=int` (Duke's). Patches: 01 port (nx_main, no debug.txt,
   no extractor, no replays), 02 stack frames, 03 test findings (ASan/UBSan, `-funsigned-char`), 04 audio memory
-  (8-bit effects mixed in place, Organya one beat at a time from the mixer's callback under the lock, float, 1024
-  notes a track, drum_gen's overrun; 9.4 MB of the PC's heap before), 05 sprite sheets flushed every stage (3 MB
+  (8-bit effects mixed in place; Organya's two one-beat buffers, the mixer only counting the finished ones and
+  `org_fill` making the next outside the audio lock under its own `gen_lock`, from games/common's `audio_read`
+  reader task via `port/music.cpp`'s `port_audio_read`: in the mixer a beat held the lock 1.4 ms of a PC's CPU, the
+  heap step's `mix=` check bounds a mixer call at 500 us; float, 1024 notes a track, drum_gen's overrun; 9.4 MB of
+  the PC's heap before), 05 sprite sheets flushed every stage (3 MB
   all), 06 power-safe saves, 07 resume (port_game_loop atop run_tick, a profile behind a build-hash word in
-  resume.dat, loaded at the start in LOAD_GAME's place: the stage restarts as a load does; in progress = GM_NORMAL,
+  resume.dat, loaded at the start in LOAD_GAME's place: the player where they were, the stage's objects reset, as
+  a load; in progress = GM_NORMAL,
   no script, alive, paused too). Settings are written as they change (no shutdown hook). Memory (esp-emu): 1.40 MB
   of PSRAM free at the title, 1.12 MB at the least, statics 0.8 MB (ID2Lookup 256 KB, song 128 KB); the PC's heap
   1.78 MB at the title, 2.04 MB over twelve stages, 2.72 MB at the credits: tight. Main task 24 KB (10.3 KB left in
