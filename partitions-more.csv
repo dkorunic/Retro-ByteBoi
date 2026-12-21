@@ -6,11 +6,13 @@
 # prboom-go are the same binaries as in partitions.csv's image (an ESP32 app runs from any partition; the launcher
 # hides the tabs of apps that aren't there). Launcher ota_0, otadata blank in the image: a whole flash starts the
 # launcher. tools/build.sh builds both tables' apps and places each at its offset here. Sizes: the apps' builds
-# rounded up to 64 KB, with some room (launcher 455 KB in 512, opentyrian 635 KB in 704, prboom-go 851 KB in 896).
+# rounded up to 64 KB, with some room (launcher 455 KB in 512, opentyrian 635 KB in 704, celeste 431 KB in 512,
+# prboom-go 851 KB in 896).
 # Name,    Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x4000,
 otadata,    data, ota,     0xd000,   0x2000,
 phy_init,   data, phy,     0xf000,   0x1000,
 launcher,   app,  ota_0,   0x10000,  0x80000,
 opentyrian, app,  ota_1,   0x90000,  0xb0000,
-prboom-go,  app,  ota_2,   0x140000, 0xe0000,
+celeste,    app,  ota_2,   0x140000, 0x80000,
+prboom-go,  app,  ota_3,   0x1c0000, 0xe0000,

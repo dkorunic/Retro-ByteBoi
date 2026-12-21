@@ -1,0 +1,16 @@
+# libceleste.a's variables (the game's state, the tile map, the port's sounds table) in PSRAM, not the ESP32's ~300 KB of
+# DRAM, as Duke's (duke3d/components/duke3d/linker.lf: IDF's extram_bss is esp_wifi's only, and doesn't take COMMON).
+# Check: xtensa-esp32-elf-nm celeste.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx.
+[sections:celeste_bss]
+entries:
+    .bss+
+    COMMON
+
+[scheme:celeste_extram_bss]
+entries:
+    celeste_bss -> extern_ram
+
+[mapping:celeste]
+archive: libceleste.a
+entries:
+    * (celeste_extram_bss)
