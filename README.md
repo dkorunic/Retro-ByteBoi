@@ -82,7 +82,8 @@ launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, Tyr
 
 The 1.3D shareware is freely distributable: `duke3d/tools/get_shareware.sh` downloads it into `duke3d/data/`;
 copy `DUKE3D.GRP` and `DUKE.RTS` from there. The full game (1.4 or Atomic Edition) works too
-(tried on a PC). Sound is mono 11 kHz,
+(tried on a PC). The launcher's Duke tab is one line: A starts the game (with several GRPs on the card, the largest:
+the full game over the shareware). Sound is mono 11 kHz,
 music on Doom's OPL synth with Duke's own instruments. The buttons are the game's default keys (a `DUKE3D.CFG`'s
 bindings are ignored). A power-off while a level loads waits up to 15 s, then goes without the resume save.
 
@@ -95,7 +96,7 @@ bindings are ignored). A power-off while a level loads waits up to 15 s, then go
 The more-games image's shoot-'em-up: [OpenTyrian](https://github.com/opentyrian/opentyrian), the open port of
 Tyrian 2.1, which its authors made freeware. Each release attaches `tyrian-data.zip`: unzip it at the card's root
 (it holds `roms/tyrian/`; `opentyrian/tools/get_data.sh` then `opentyrian/tools/make_data.sh <dir>` make the same
-from the original release). The launcher's Tyrian tab lists `tyrian.exe`: start that. Full game, all four
+from the original release). The launcher's Tyrian tab is one line, Tyrian: A starts it. Full game, all four
 episodes; sound mono 11 kHz, the game's own OPL music. Saves and settings are the game's own (its Game Menu,
 Options). A power-off in a level resumes at the next start at the Game Menu before that level, as after a death in
 the game; at the Game Menu, there; after a level's end (its end-of-level screen, the story's text), at the Game Menu
@@ -106,8 +107,8 @@ after that level. In December it asks whether to play its Christmas version.
 The more-games image's platformer: Celeste Classic, Maddy Thorson's and Noel Berry's PICO-8 game, on
 [ccleste](https://github.com/lemon32767/ccleste), its C port (see the licence note below). Each release attaches
 `celeste-data.zip`: unzip it at the card's root (it holds `roms/celeste/`; `celeste/tools/make_data.sh <dir>` makes
-the same from the submodule, converting its music for the ByteBoi). The launcher's Celeste tab lists `celeste.p8`:
-start that. PICO-8's 128x128 screen is scaled to 240x240 in the middle of the display, square pixels (retro-go's
+the same from the submodule, converting its music for the ByteBoi). The launcher's Celeste tab is one line, Celeste:
+A starts it. PICO-8's 128x128 screen is scaled to 240x240 in the middle of the display, square pixels (retro-go's
 filter starts Off for it: its options change that); sound and music at 22 kHz. A power-off resumes at the next
 start where the game was (once; not at the title). No save slots: PICO-8's game has none.
 
@@ -118,8 +119,9 @@ id Software's Wolfenstein 3D. Each release attaches `wolf3d-shareware.zip`, the 
 1.4 release, freely distributable as shareware: its `VENDOR.DOC` is in the zip): unzip it at the card's root (it
 holds `roms/wolf3d/`; `wolf3d/tools/make_data.sh <dir>` makes the same from id's release). A full game's files (the
 six-episode `*.WL6`, the three-episode `*.WL3`, Spear of Destiny's `*.SOD` or its demo's `*.SDM`) go in the same
-folder, beside the shareware or instead of it. The launcher's Wolfenstein 3D tab lists each set's `VSWAP` file:
-start that (only the shareware was tried). The 320x200 picture fills the screen's width; sound at 22 kHz, the
+folder, beside the shareware or instead of it. The launcher's Wolfenstein 3D tab is one line: A starts the best
+set on the card, `.WL6`, then `.WL3`, `.SOD`, the shareware's `.WL1`, the Spear demo's `.SDM` (only the shareware
+was tried). The 320x200 picture fills the screen's width; sound at 22 kHz, the
 AdLib music on Doom's OPL synth, the digitized sounds as recorded. The signon screen waits for a key, as the
 original. Saves and settings are the game's own (its menu's Save Game, Load Game). A power-off in a level resumes
 there at the next start (once, after the signon's key), from the game's menu too; on the intermission after a
@@ -133,8 +135,8 @@ The more-games image's adventure: Cave Story (Doukutsu Monogatari), Daisuke "Pix
 NXEngine 1.0.0.6, Caitlin Shaw's rewrite of its engine (see the licence note below). Each release attaches
 `cavestory-data.zip`: unzip it at the card's root (it holds `roms/cavestory/`: the Aeon Genesis English
 translation's data, what NXEngine extracts from its `Doukutsu.exe`, and the sounds rendered ahead;
-`cavestory/tools/make_data.sh <dir>` makes the same from the freeware release). The launcher's Cave Story tab lists
-`stage.dat`: start that. The game's own 320x240 fills the screen; sound and its Organya music at 22 kHz. Saves are
+`cavestory/tools/make_data.sh <dir>` makes the same from the freeware release). The launcher's Cave Story tab is one
+line, Cave Story: A starts it. The game's own 320x240 fills the screen; sound and its Organya music at 22 kHz. Saves are
 the game's own (its save points, the title's Load). A power-off during play resumes at the next start (once) where
 it was, as a load does (the stage's enemies back at their start), from the pause screen, the inventory and the map
 too; during a cutscene or a text box it waits up to 15 s for play to come back, then goes without.

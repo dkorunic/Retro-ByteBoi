@@ -17,8 +17,8 @@ celeste.p8 the tab's one entry. The tab's images are added to launcher/main/imag
 @@ -702,6 +702,7 @@
      application("DOOM", "doom", "wad zip", "prboom-go", 0);
      application("Duke Nukem 3D", "duke3d", "grp", "duke3d", 0);
-     application("Tyrian", "tyrian", "exe", "opentyrian", 0);
-+    application("Celeste", "celeste", "p8", "celeste", 0);
+     application("Tyrian", "tyrian", "tyrian.exe", "opentyrian", 0);
++    application("Celeste", "celeste", "celeste.p8", "celeste", 0);
      application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
  
      // Special app to bootstrap native esp32 binaries from the SD card

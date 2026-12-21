@@ -3,13 +3,15 @@
 # (https://github.com/espressif/esp-emulator), headless: the real ROM, our bootloader, the apps as flashed. What the
 # PC smoke tests can't see: the device code (retro-go's drivers, SD card, PSRAM, the revision check), the ESP32's
 # own faults, and the stack the real binary uses. The runs, each on a revision:
-#   launcher       v1.1 (blank eFuses: the I2C probe), SD on SPI
+#   launcher       v1.1 (blank eFuses: the I2C probe), SD on SPI; on Duke's tab (launcher.json), its one line the
+#                  largest of two DUKE3D.GRPs (patch 57: the shareware in a subfolder, a 1 KB one at the root)
 #   doom           v2.6 (eFuse revision 2), SD on SDMMC: Freedoom's title demo
 #   duke3d         v2.0 (eFuse revision 1), SD on SPI: the shareware's title and music
 # and the more-games image (build/retro-byteboi-more.bin):
 #   more-launcher  v2.6, SDMMC, a card last used with the main image (boot.json naming duke3d, absent here): the
 #                  launcher must come up and stay up, with Tyrian's tab, without Duke's; on Wolfenstein 3D's tab
-#                  (launcher.json), the shareware's 10 files one entry (VSWAP.WL1: patch 55's whole names)
+#                  (launcher.json), the shareware's 10 files one entry (VSWAP.WL1: patch 55's whole names), its one
+#                  line the shareware in a subfolder over an empty VSWAP.SDM at the root (patch 57's set order)
 #   more-tyrian    v2.6, SDMMC: OpenTyrian (ota_1) with Tyrian 2.1's data: its title, music, then its demo (a level)
 #   more-tyrian-nodata  v2.0, SPI: OpenTyrian without its data: says so (an alert; OK goes back to the launcher)
 #   more-celeste   v2.0, SPI: Celeste (ota_2) with its data (celeste/tools/make_data.sh's): its title and music
@@ -138,13 +140,21 @@ run() {
 	fi
 }
 
+# Duke's tab open (its index: the main image's tabs, NES to Mega Drive, Doom, Duke): the shareware in a subfolder
+# and a 1 KB DUKE3D.GRP at the root, the one line the larger
+mkdir -p "$TMP/launcher.sd/roms/duke3d/shareware" "$TMP/launcher.sd/retro-go/config"
+cp "$ROOT/duke3d/data/DUKE3D.GRP" "$TMP/launcher.sd/roms/duke3d/shareware/"
+head -c 1024 "$ROOT/duke3d/data/DUKE3D.GRP" >"$TMP/launcher.sd/roms/duke3d/DUKE3D.GRP"
+echo '{"SelectedTab": 7, "StartScreen": 2}' >"$TMP/launcher.sd/retro-go/config/launcher.json"
 prep launcher "$IMAGE" - - "" ""
 prep doom "$IMAGE" 2 2 doom "$ROOT/wads/freedoom1.wad"
 prep duke3d "$IMAGE" 4 1 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
 # A main image's card, Duke last; Wolfenstein 3D's tab open in the list (StartScreen 2: a tab's files are scanned
-# when it opens; its index: the more image's tabs, Doom, Tyrian, Celeste, Wolfenstein 3D), its data there
-mkdir -p "$TMP/more-launcher.sd/roms/wolf3d" "$TMP/more-launcher.sd/retro-go/config"
-cp "$ROOT"/build/wolf3d-data/roms/wolf3d/* "$TMP/more-launcher.sd/roms/wolf3d/"
+# when it opens; its index: the more image's tabs, Doom, Tyrian, Celeste, Wolfenstein 3D), the shareware in a
+# subfolder and an empty VSWAP.SDM (the Spear demo's, last in the set order) at the root
+mkdir -p "$TMP/more-launcher.sd/roms/wolf3d/shareware" "$TMP/more-launcher.sd/retro-go/config"
+cp "$ROOT"/build/wolf3d-data/roms/wolf3d/* "$TMP/more-launcher.sd/roms/wolf3d/shareware/"
+: >"$TMP/more-launcher.sd/roms/wolf3d/VSWAP.SDM"
 echo '{"SelectedTab": 3, "StartScreen": 2}' >"$TMP/more-launcher.sd/retro-go/config/launcher.json"
 prep more-launcher "$MORE_IMAGE" - 2 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
 prep more-tyrian "$MORE_IMAGE" 1 2 tyrian "$ROOT/opentyrian/data" tyrian.exe
@@ -166,11 +176,12 @@ echo '{"BootName":"cavestory","BootArgs":"/sd/roms/cavestory/stage.dat","BootFla
 prep more-cavestory "$MORE_IMAGE" 4 1 "" ""
 prep more-cavestory-nodata "$MORE_IMAGE" 4 2 "" ""
 prep more-doom "$MORE_IMAGE" 5 1 doom "$ROOT/wads/freedoom1.wad"
-run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added" "!Tab 'celeste' added" "!Tab 'wolf3d' added" "!Tab 'cavestory' added"
+run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added at index 7" "One game 'duke3d': .*/duke3d/shareware/(DUKE3D\.GRP|duke3d\.grp)" "!Tab 'tyrian' added" "!Tab 'celeste' added" "!Tab 'wolf3d' added" "!Tab 'cavestory' added"
 run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
 run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
 run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "Tab 'celeste' added" "!Tab 'duke3d' added" '!Switching to app' \
-	"Tab 'wolf3d' added at index 3" "Application 'wolf3d': 1 entries" "Tab 'cavestory' added"
+	"Tab 'wolf3d' added at index 3" "Application 'wolf3d': 3 entries" "One game 'wolf3d': .*/wolf3d/shareware/(VSWAP\.WL1|vswap\.wl1)" \
+	"Tab 'cavestory' added"
 # 150 s more than the others: the title waits 30 s of the game's time (slow here: ~10 FPS with sound) for its demo, a
 # level (JE_loadMap: its 76 KB frame before patch 05; the stack's least drops there)
 run more-tyrian $((SECONDS_PER_GAME + 150)) slot=1 'using SDMMC' 'Game data found: .*tyrian1\.lvl' 'Welcome to\.\.\. >> OpenTyrian' \

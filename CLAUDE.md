@@ -271,7 +271,7 @@ symbols/strings for what a change is meant to do.
   copies `duke3d/` (not its patches/, tools/, data/) to `build/retro-go/duke3d/`, and `duke3d/tools/patch_duke.sh`
   writes chocolate_duke3D plus `duke3d/patches/*.diff` (`-p1 -F0`; patched in a scratch tree, copied by content:
   unchanged files keep their times) into its `chocolate/`. rg_tool builds it as any app (patch 23: its table row,
-  the launcher tab, `roms/duke3d/*.grp`). Its own `sdkconfig.defaults` on top of the target's (its CMakeLists
+  the launcher tab, `roms/duke3d/*.grp`; patch 57: one line, the largest GRP). Its own `sdkconfig.defaults` on top of the target's (its CMakeLists
   appends it to the env's `SDKCONFIG_DEFAULTS`): `SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, with
   `components/duke3d/linker.lf` mapping libduke3d.a's `.bss` and COMMON to PSRAM (1.9 MB; IDF's `extram_bss`
   scheme is only in esp_wifi's fragment). `duke3d/port/` replaces upstream's SDL `display.c`, audiolib `dsl.c` and
@@ -394,8 +394,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
 - OpenTyrian (`opentyrian/`, more-games image, ours, on the `opentyrian/upstream` submodule, pinned, never edited):
   Duke's layout. `tools/patch_retro_go.sh` copies `opentyrian/` (not patches/, tools/, data/, launcher/, upstream/),
   writes upstream plus `opentyrian/patches/*.diff` into its `upstream/` (`opentyrian/tools/patch_opentyrian.sh`) and
-  `games/common/` as `components/byteboi_game`; patch 53 is its rg_tool row and launcher tab (Tyrian, `roms/tyrian`,
-  `exe`: `tyrian.exe` its one entry). `port/SDL.h`/`sdl.c` stand in for the SDL2 it uses (8-bit surfaces, events,
+  `games/common/` as `components/byteboi_game`; patch 53 is its rg_tool row and launcher tab (patch 57: one line, A starts it; `roms/tyrian`,
+  `tyrian.exe`, the whole name: its one entry, not the DOS tools' `.exe`s). `port/SDL.h`/`sdl.c` stand in for the SDL2 it uses (8-bit surfaces, events,
   an audio device pulled by the platform, `SDL_GetTicks64` minus `port_skip_time`'s skipped time); `port/video.c`
   replaces video.c and the scalers (the 320x200 frame to `port_framebuffer`); buttons are SDL key events
   (`port/input.c`: A Space fire, B LCtrl+LAlt sidekicks, C Return, MENU Escape; a virtual key's sources held after
@@ -426,7 +426,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;
   the freeware release superseded them (README). Untested on a device.
 - Celeste (`celeste/`, more-games image, ours, on the `celeste/upstream` submodule: ccleste, no licence, README says
-  so): Tyrian's layout (`tools/patch_celeste.sh`, patch 54's row and tab: `roms/celeste`, `p8`, `celeste.p8` its
+  so): Tyrian's layout (`tools/patch_celeste.sh`, patch 54's row and tab: `roms/celeste`, `celeste.p8` its
   entry). No SDL stand-in: `port/platform.c` is the PICO-8 callbacks (`Celeste_P8_set_call_func`) on the 128x128
   frame (sdl12main.c at scale 1: gfx.bmp/font.bmp read as palette indices, colour 0 transparent, `pal()` maps colours
   as drawn; its tile_flags read guarded: 128 entries, tiles to 255), the buttons (A jump, B dash, C pause; a virtual
@@ -446,8 +446,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   Statics (79 KB) to PSRAM (linker.lf); main task 12 KB (esp-emu's title: 3.9 KB used). Untested on a device.
 - Wolfenstein 3D (`wolf3d/`, more-games image, ours, on the `wolf3d/upstream` submodule: Intenseflow, Fabian
   Greffrath's Wolf4SDL, C++ on SDL3; id's licence or GPL v2): Tyrian's layout (`tools/patch_wolf3d.sh`, patch 55's
-  row and tab: `roms/wolf3d`, whole names `vswap.wl1 ... vswap.sdm`: patch 55 matches a token with a dot against the
-  whole name, the field 64 bytes). `port/SDL3/` stands in for SDL3 (`port/sdl.c`: 8-bit surfaces, the screen surface
+  row and tab: `roms/wolf3d`, whole names `vswap.wl6 vswap.wl3 vswap.sod vswap.wl1 vswap.sdm`: patch 55 matches a token with a dot against
+  the whole name, the field 64 bytes; their order is patch 57's choice of set). `port/SDL3/` stands in for SDL3 (`port/sdl.c`: 8-bit surfaces, the screen surface
   copied to `port_framebuffer` at `SDL_UpdateTexture`, one audio stream pulled by the platform, its mutex
   `port_audio_lock`; `port/input.c`: key events, C Space+Return, C+A KEYD_MWHEELDOWN, C+B Escape, a virtual key's
   held sources ignored); `port/opl3.c` puts Nuked OPL3's interface on prboom-go's dbopl (src/opl3 left out). main.c:

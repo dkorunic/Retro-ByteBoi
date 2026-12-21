@@ -106,14 +106,20 @@ submodule) in `cavestory/patches/`, by `cavestory/tools/patch_cavestory.sh`. Eac
   same bytes every time: the games' own checksum check stopped them at a red screen. retro-go's bundled copy is
   used now, and the unpacked file is checked against the zip's CRC-32 (a damaged file is refused, not run).
 - 53: OpenTyrian (`opentyrian/`) is an app rg_tool.py builds and a launcher tab, Tyrian, listing `roms/tyrian`'s
-  `tyrian.exe` (the more-games image only: the tab shows where the app's partition is).
+  `tyrian.exe` only (the whole name, patch 55's match: Tyrian 2.1's DOS tools are `.exe` too; the more-games image
+  only: the tab shows where the app's partition is).
 - 54: Celeste (`celeste/`) likewise: an app and a launcher tab, Celeste, listing `roms/celeste`'s `celeste.p8`.
 - 55: Wolfenstein 3D (`wolf3d/`) likewise: an app and a launcher tab listing each data set's `VSWAP` file in
-  `roms/wolf3d` (`VSWAP.WL1`, `.WL3`, `.WL6`, `.SOD`, `.SDM`). A set's files all share its extension, so a tab's
+  `roms/wolf3d` (`VSWAP.WL6`, `.WL3`, `.SOD`, `.WL1`, `.SDM`: patch 57's order). A set's files all share its extension, so a tab's
   list may name whole files (a name with a dot), and its field is 64 bytes (32 held 31 characters); the entries a
   tab finds are logged.
 - 56: Cave Story (`cavestory/`) likewise: an app and a launcher tab, Cave Story, listing `roms/cavestory`'s
   `stage.dat` (patch 55's whole-name match).
+- 57: the tabs of Duke Nukem 3D, Tyrian, Celeste, Wolfenstein 3D and Cave Story (one game each) are one line, the
+  game's name, and A starts it: no file list, no file menu (its Resume game is retro-go's save states, which these
+  ports don't use). The line stands for the best file found under the tab's folder: the earliest of the tab's names
+  (Wolfenstein's sets, best first), the largest of those (Duke's GRPs are all `DUKE3D.GRP`: the full game wins);
+  the game gets its path as before. Recent and Favorites start them at once too.
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
@@ -210,16 +216,16 @@ display, buttons, sound task, power management, from Duke's `main.c`), plus thes
   the episode's text to the next Game Menu (it resumed the finished level's start: the level and its cash lost).
   The section saved moves with the level's end (`saveLevel`, which `JE_loadMap` set only later), and the end-of-level
   screen's wait for a key, which draws nothing, stores too.
+- The music synthesizer's envelopes and volumes are single precision (09): the ESP32's FPU has no double, and in
+  double every sounding operator's every sample went through library calls, too slow beside the display: the music
+  broke up and slowed in play (on a device). Its pitch tables stay double (in float the waveforms drift); the
+  output matches the double synth's to 79 dB, but for high FM feedback, which is noise by design.
 
 Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/components/opentyrian/linker.lf`), its
 11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian
 itself would (it has no save inside a level): in a level the resume is that level's start.
 
 ## Celeste (`celeste/patches/`)
-- The music synthesizer's envelopes and volumes are single precision (09): the ESP32's FPU has no double, and in
-  double every sounding operator's every sample went through library calls, too slow beside the display: the music
-  broke up and slowed in play (on a device). Its pitch tables stay double (in float the waveforms drift); the
-  output matches the double synth's to 79 dB, but for high FM feedback, which is noise by design.
 
 The `celeste` app (more-games image) is ccleste's game logic (`celeste.c`) on our platform layer (`celeste/port/`:
 the PICO-8 drawing calls on a 128x128 frame, the buttons, sound effects and music, the resume) in place of its

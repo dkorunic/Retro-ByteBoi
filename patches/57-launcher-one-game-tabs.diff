@@ -1,0 +1,135 @@
+Retro-ByteBoi: the launcher's tabs of Duke Nukem 3D, Tyrian, Celeste, Wolfenstein 3D and Cave Story (one game each,
+not a library) are one line, the game's name, and A starts it: no file list, no file menu (its Resume game is
+retro-go's save states, which these ports don't use; they resume on their own after a power-off). The line stands
+for the best file the scan found anywhere under the tab's folder: the earliest of the tab's tokens (Wolfenstein's
+sets in order: vswap.wl6, .wl3, .sod, .wl1, .sdm), the largest of those (Duke's GRPs are all DUKE3D.GRP: the full game
+over the shareware); the game gets its path as before. Without one the tab keeps the welcome text. A one-game file
+in Recent or Favorites starts at once too. name_match (patch 55) becomes token_rank, the scan's one test.
+
+--- a/launcher/main/applications.c
++++ b/launcher/main/applications.c
+@@ -25,23 +25,29 @@
+ static retro_app_t *apps[24];
+ static int apps_count = 0;
+ 
+-// A token with a dot is a whole file name (Wolfenstein 3D's "vswap.wl6": its data files share extensions; Tyrian's
+-// "tyrian.exe": its DOS tools are .exe too), any case
+-static bool name_match(const char *basename, const char *tokens)
+-{
+-    size_t len = strlen(basename);
+-    for (const char *p = tokens; *p;)
++// Which of the tab's tokens names the file, -1 none: a token with a dot is a whole file name (Wolfenstein 3D's
++// "vswap.wl6": its data files share extensions; Tyrian's "tyrian.exe": its DOS tools are .exe too), any other an
++// extension, any case. The earlier the better: a one-game tab's choice (Wolfenstein's sets, best first)
++static int token_rank(const char *basename, const char *tokens)
++{
++    const char *ext = rg_extension(basename);
++    int rank = 0;
++    for (const char *p = tokens; *p; rank++)
+     {
+         while (*p == ' ')
+             p++;
++        if (!*p)
++            break;
+         const char *end = p;
+         while (*end && *end != ' ')
+             end++;
+-        if (memchr(p, '.', end - p) && (size_t)(end - p) == len && strncasecmp(p, basename, len) == 0)
+-            return true;
++        size_t len = end - p;
++        const char *name = memchr(p, '.', len) ? basename : ext;
++        if (name && strlen(name) == len && strncasecmp(p, name, len) == 0)
++            return rank;
+         p = end;
+     }
+-    return false;
++    return -1;
+ }
+ 
+ static int scan_folder_cb(const rg_scandir_t *entry, void *arg)
+@@ -55,7 +61,7 @@
+ 
+     if (entry->is_file)
+     {
+-        if (rg_extension_match(entry->basename, app->extensions) || name_match(entry->basename, app->extensions))
++        if (token_rank(entry->basename, app->extensions) >= 0)
+             type = RETRO_TYPE_FILE;
+     }
+     else if (entry->is_dir)
+@@ -340,9 +346,42 @@
+     crc_cache_save();
+ }
+ 
++// One game each, not a library: the tab is one line, the game's name, and A starts its best file at once
++static bool one_game(const retro_app_t *app)
++{
++    static const char *const names[] = {"duke3d", "tyrian", "celeste", "wolf3d", "cavestory"};
++    for (size_t i = 0; i < RG_COUNT(names); i++)
++        if (strcmp(app->short_name, names[i]) == 0)
++            return true;
++    return false;
++}
++
++// The file of the earliest token, the largest of those (every Duke Nukem 3D GRP is DUKE3D.GRP: the full game wins)
++static retro_file_t *best_file(retro_app_t *app)
++{
++    retro_file_t *best = NULL;
++    int best_rank = 0;
++    size_t best_size = 0;
++    for (size_t i = 0; i < app->files_count; i++)
++    {
++        retro_file_t *file = &app->files[i];
++        if (file->type != RETRO_TYPE_FILE)
++            continue;
++        int rank = token_rank(file->name, app->extensions);
++        if (best && rank > best_rank)
++            continue;
++        size_t size = rg_storage_stat(get_file_path(file)).size;
++        if (best && rank == best_rank && size <= best_size)
++            continue;
++        best = file, best_rank = rank, best_size = size;
++    }
++    return best;
++}
++
+ static void tab_refresh(tab_t *tab, const char *selected)
+ {
+     retro_app_t *app = (retro_app_t *)tab->arg;
++    retro_file_t *game = one_game(app) ? best_file(app) : NULL;
+ 
+     memset(&tab->status, 0, sizeof(tab->status));
+ 
+@@ -354,7 +393,17 @@
+     if (folder == basepath)
+         tab->navpath = NULL;
+ 
+-    if (app->files_count > 0)
++    if (game)
++    {
++        gui_resize_list(tab, 1);
++        listbox_item_t *item = &tab->listbox.items[items_count++];
++        snprintf(item->text, sizeof(item->text), "%s", app->description);
++        item->group = 2;
++        item->arg = game;
++        tab->listbox.cursor = 0;
++        RG_LOGI("One game '%s': %s/%s", app->short_name, game->folder, game->name);
++    }
++    else if (app->files_count > 0 && !one_game(app)) // a one-game tab without its file: the welcome text below
+     {
+         gui_resize_list(tab, app->files_count);
+ 
+@@ -611,6 +660,14 @@
+ 
+ void application_show_file_menu(retro_file_t *file, bool advanced)
+ {
++    if (one_game(file->app)) // its tab, Recent, Favorites: no menu (retro-go's save states, which it doesn't use)
++    {
++        crc_cache_save();
++        gui_save_config();
++        application_start(file, -1);
++        return;
++    }
++
+     char *rom_path = strdup(get_file_path(file));
+     char *sram_path = rg_emu_get_path(RG_PATH_SAVE_SRAM, rom_path);
+     rg_emu_states_t *savestates = rg_emu_get_states(rom_path, 4);

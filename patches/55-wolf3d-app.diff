@@ -8,11 +8,12 @@ images are added to launcher/main/images.c by tools/patch_retro_go.sh.
 
 --- a/launcher/main/applications.c
 +++ b/launcher/main/applications.c
-@@ -25,6 +25,24 @@
+@@ -25,6 +25,25 @@
  static retro_app_t *apps[24];
  static int apps_count = 0;
  
-+// A token with a dot is a whole file name (Wolfenstein 3D's "vswap.wl6": its data files share extensions), any case
++// A token with a dot is a whole file name (Wolfenstein 3D's "vswap.wl6": its data files share extensions; Tyrian's
++// "tyrian.exe": its DOS tools are .exe too), any case
 +static bool name_match(const char *basename, const char *tokens)
 +{
 +    size_t len = strlen(basename);
@@ -33,7 +34,7 @@ images are added to launcher/main/images.c by tools/patch_retro_go.sh.
  static int scan_folder_cb(const rg_scandir_t *entry, void *arg)
  {
      retro_app_t *app = (retro_app_t *)arg;
-@@ -36,7 +54,7 @@
+@@ -36,7 +55,7 @@
  
      if (entry->is_file)
      {
@@ -42,7 +43,7 @@ images are added to launcher/main/images.c by tools/patch_retro_go.sh.
              type = RETRO_TYPE_FILE;
      }
      else if (entry->is_dir)
-@@ -113,6 +131,7 @@
+@@ -113,6 +132,7 @@
      rg_storage_mkdir(app->paths.roms);
  
      rg_storage_scandir(app->paths.roms, scan_folder_cb, app, RG_SCANDIR_RECURSIVE);
@@ -50,11 +51,11 @@ images are added to launcher/main/images.c by tools/patch_retro_go.sh.
      rg_storage_scandir(app->paths.saves, scan_saves_cb, app, RG_SCANDIR_RECURSIVE);
      // rg_storage_scandir(app->paths.covers, scan_folder_cb3, app, RG_SCANDIR_RECURSIVE);
  
-@@ -703,6 +722,7 @@
+@@ -703,6 +723,7 @@
      application("Duke Nukem 3D", "duke3d", "grp", "duke3d", 0);
-     application("Tyrian", "tyrian", "exe", "opentyrian", 0);
-     application("Celeste", "celeste", "p8", "celeste", 0);
-+    application("Wolfenstein 3D", "wolf3d", "vswap.wl1 vswap.wl3 vswap.wl6 vswap.sod vswap.sdm", "wolf3d", 0);
+     application("Tyrian", "tyrian", "tyrian.exe", "opentyrian", 0);
+     application("Celeste", "celeste", "celeste.p8", "celeste", 0);
++    application("Wolfenstein 3D", "wolf3d", "vswap.wl6 vswap.wl3 vswap.sod vswap.wl1 vswap.sdm", "wolf3d", 0);
      application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
  
      // Special app to bootstrap native esp32 binaries from the SD card

@@ -6,9 +6,9 @@ launcher/main/images.c by tools/patch_retro_go.sh.
 --- a/launcher/main/applications.c
 +++ b/launcher/main/applications.c
 @@ -723,6 +723,7 @@
-     application("Tyrian", "tyrian", "exe", "opentyrian", 0);
-     application("Celeste", "celeste", "p8", "celeste", 0);
-     application("Wolfenstein 3D", "wolf3d", "vswap.wl1 vswap.wl3 vswap.wl6 vswap.sod vswap.sdm", "wolf3d", 0);
+     application("Tyrian", "tyrian", "tyrian.exe", "opentyrian", 0);
+     application("Celeste", "celeste", "celeste.p8", "celeste", 0);
+     application("Wolfenstein 3D", "wolf3d", "vswap.wl6 vswap.wl3 vswap.sod vswap.wl1 vswap.sdm", "wolf3d", 0);
 +    application("Cave Story", "cavestory", "stage.dat", "cavestory", 0);
      application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
  
