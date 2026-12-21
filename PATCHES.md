@@ -169,6 +169,9 @@ ones) on retro-go (`duke3d/main/main.c`), plus these patches to the game, applie
 - A cutscene too big for the art cache is skipped (33: the full game's LOGO.ANM is 1.5 MB, the cache ~1.3 MB, so
   it ended the game at start, and VOL41A, VOL43A and VOL4E3 at the fourth episode's start and end; the shareware has
   none). The cache's error report no longer reads a free block's missing handle (a crash in place of its message).
+- A player outside every sector (upstream's -1: dead, or killed for it) no longer reads or writes before the sector
+  tables (34): the sector checks (exits, secret places, use), the automap's reveal, the weapon's and the screen's
+  palettes, a sound's line of sight and underwater pitch, and a moving sector's riders skip it (the CI soak's UBSan at SOAK_SEED=1797860521).
 
 Outside the patches: the music has a lock of its own, so the game's sound calls don't wait for its rendering,
 and isn't rendered while paused or silent. The game's 1.9 MB of static arrays go to PSRAM

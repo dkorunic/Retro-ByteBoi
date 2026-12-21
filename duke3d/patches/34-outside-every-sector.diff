@@ -1,0 +1,260 @@
+--- a/Game/src/actors.c
++++ b/Game/src/actors.c
+@@ -5247,7 +5247,7 @@
+                     x = (s->xvel*sintable[s->ang&2047])>>14;
+ 
+                     for(p = connecthead;p >= 0;p=connectpoint2[p])
+-                       if(sector[ps[p].cursectnum].lotag != 2)
++                       if(ps[p].cursectnum >= 0 && sector[ps[p].cursectnum].lotag != 2) // Retro-ByteBoi: patch 34
+                     {
+                         if(po[p].os == s->sectnum)
+                         {
+--- a/Game/src/game.c
++++ b/Game/src/game.c
+@@ -1425,7 +1425,8 @@
+         a = 1024;
+     else a = 0;
+ 
+-    p = sector[ps[screenpeek].cursectnum].floorpal;
++    // Retro-ByteBoi: cursectnum is -1 outside every sector (patch 34): no sector[-1]
++    p = ps[screenpeek].cursectnum >= 0 ? sector[ps[screenpeek].cursectnum].floorpal : 0;
+     rotatesprite(x<<16,y<<16,65536L,a,tilenum,shade,p,2|orientation,windowx1,windowy1,windowx2,windowy2);
+ }
+ 
+@@ -2737,6 +2738,8 @@
+ 
+     i = pp->cursectnum;
+ 
++    if (i >= 0) // Retro-ByteBoi: -1 outside every sector (patch 34): no show2dsector[-1], sector[-1]
++    {
+     show2dsector[i>>3] |= (1<<(i&7));
+     wal = &wall[sector[i].wallptr];
+     for(j=sector[i].wallnum;j>0;j--,wal++)
+@@ -2749,6 +2752,7 @@
+         if (sector[i].ceilingz >= sector[i].floorz) continue;
+         show2dsector[i>>3] |= (1<<(i&7));
+     }
++    }
+ 
+     if(ud.camerasprite == -1)
+     {
+--- a/Game/src/player.c
++++ b/Game/src/player.c
+@@ -31,9 +31,16 @@
+ int32 turnheldtime; //MED
+ int32 lastcontroltime; //MED
+ 
++// Retro-ByteBoi: cursectnum is -1 outside every sector (a dead player's, patch 34): no sector[-1]
++static uint8_t player_floorpal(struct player_struct *p)
++{
++    return p->cursectnum >= 0 ? sector[p->cursectnum].floorpal : 0;
++}
++
+ void setpal(struct player_struct *p)
+ {
+     if(p->heat_on) p->palette = slimepal;
++    else if(p->cursectnum < 0) p->palette = palette; // Retro-ByteBoi: patch 34
+     else switch(sector[p->cursectnum].ceilingpicnum)
+     {
+         case FLOORSLIME:
+@@ -1154,7 +1161,7 @@
+     if(sprite[ps[snum].i].pal == 1)
+         fistpal = 1;
+     else
+-        fistpal = sector[ps[snum].cursectnum].floorpal;
++        fistpal = player_floorpal(&ps[snum]);
+ 
+     rotatesprite(
+         (-fisti+222+(sync[snum].avel>>4))<<16,
+@@ -1179,7 +1186,7 @@
+         pal = 1;
+     else
+     {
+-        pal = sector[ps[snum].cursectnum].floorpal;
++        pal = player_floorpal(&ps[snum]);
+         if(pal == 0)
+             pal = ps[snum].palookup;
+     }
+@@ -1203,7 +1210,7 @@
+     if(sprite[ps[snum].i].pal == 1)
+         pal = 1;
+     else
+-        pal = sector[ps[snum].cursectnum].floorpal;
++        pal = player_floorpal(&ps[snum]);
+ 
+     myospal(160+(sync[snum].avel>>4)-(ps[snum].look_ang>>1),looking_arc+180-((ps[snum].horiz-ps[snum].horizoff)>>4),CRACKKNUCKLES+knuckle_frames[ps[snum].knuckle_incs>>1],gs,4,pal);
+ 
+@@ -1221,7 +1228,7 @@
+     if(sprite[ps[snum].i].pal == 1)
+         p = 1;
+     else
+-        p = sector[ps[snum].cursectnum].floorpal;
++        p = player_floorpal(&ps[snum]);
+ 
+      if(ps[snum].scuba_on)
+ 	 {
+@@ -1251,7 +1258,7 @@
+     if(sprite[ps[snum].i].pal == 1)
+         p = 1;
+     else
+-        p = sector[ps[snum].cursectnum].floorpal;
++        p = player_floorpal(&ps[snum]);
+ 
+ /*    if(ps[snum].access_spritenum >= 0)
+         p = sprite[ps[snum].access_spritenum].pal;
+@@ -1339,7 +1346,7 @@
+             pal = 1;
+         else
+         {
+-            pal = sector[p->cursectnum].floorpal;
++            pal = player_floorpal(p);
+             if(pal == 0)
+                 pal = p->palookup;
+         }
+@@ -1385,7 +1392,7 @@
+ 							pal = 1;
+ 						else
+ 						{
+-							pal = sector[p->cursectnum].floorpal;
++							pal = player_floorpal(p);
+ 							if(pal == 0)
+ 								pal = p->palookup;
+ 						}
+@@ -1403,7 +1410,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					weapon_xoffset += 8;
+ 					gun_pos -= 10;
+@@ -1426,7 +1433,7 @@
+ 				case RPG_WEAPON:
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+-					else pal = sector[p->cursectnum].floorpal;
++					else pal = player_floorpal(p);
+ 
+ 					weapon_xoffset -= sintable[(768+((*kb)<<7))&2047]>>11;
+ 					gun_pos += sintable[(768+(((*kb)<<7)&2047))]>>11;
+@@ -1449,7 +1456,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					weapon_xoffset -= 8;
+ 
+@@ -1528,7 +1535,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					if(*kb > 0)
+ 						gun_pos -= sintable[(*kb)<<7]>>12;
+@@ -1571,7 +1578,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					if( (*kb) < 5)
+ 					{
+@@ -1621,7 +1628,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					if((*kb))
+ 					{
+@@ -1648,7 +1655,7 @@
+ 						if(sprite[p->i].pal == 1)
+ 							pal = 1;
+ 						else
+-							pal = sector[p->cursectnum].floorpal;
++							pal = player_floorpal(p);
+ 
+ 						weapon_xoffset = -48;
+ 
+@@ -1662,7 +1669,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					if((*kb))
+ 					{
+@@ -1692,7 +1699,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 
+ 					if((*kb))
+ 					{
+@@ -1718,7 +1725,7 @@
+ 					if(sprite[p->i].pal == 1)
+ 						pal = 1;
+ 					else
+-						pal = sector[p->cursectnum].floorpal;
++						pal = player_floorpal(p);
+ 					if((*kb) == 0)
+ 					{
+ 						if(cw == GROW_WEAPON)
+--- a/Game/src/sector.c
++++ b/Game/src/sector.c
+@@ -2915,6 +2915,9 @@
+ 
+     p = &ps[snum];
+ 
++    // Retro-ByteBoi: cursectnum is -1 when the player left every sector (clipping): no sector[-1], read or written below
++    if(p->cursectnum < 0) return;
++
+     switch(sector[p->cursectnum].lotag)
+     {
+ 
+--- a/Game/src/sounds.c
++++ b/Game/src/sounds.c
+@@ -348,7 +348,8 @@
+ 
+     sndist += soundvo[num];
+     if(sndist < 0) sndist = 0;
+-    if( sndist && PN != MUSICANDSFX && !cansee(cx,cy,cz-(24<<8),cs,SX,SY,SZ-(24<<8),SECT) )
++    // Retro-ByteBoi: cs is -1 outside every sector (patch 34): cansee would start from sector[-1]
++    if( sndist && PN != MUSICANDSFX && (cs < 0 || !cansee(cx,cy,cz-(24<<8),cs,SX,SY,SZ-(24<<8),SECT)) )
+         sndist += sndist>>5;
+ 
+     switch(num)
+@@ -358,11 +359,12 @@
+         case RPG_EXPLODE:
+             if(sndist > (6144) )
+                 sndist = 6144;
+-            if(sector[ps[screenpeek].cursectnum].lotag == 2)
++            // Retro-ByteBoi: cursectnum is -1 outside every sector (patch 34; upstream's SQUISHED sound there)
++            if(ps[screenpeek].cursectnum >= 0 && sector[ps[screenpeek].cursectnum].lotag == 2)
+                 pitch -= 1024;
+             break;
+         default:
+-            if(sector[ps[screenpeek].cursectnum].lotag == 2 && (soundm[num]&4) == 0)
++            if(ps[screenpeek].cursectnum >= 0 && sector[ps[screenpeek].cursectnum].lotag == 2 && (soundm[num]&4) == 0)
+                 pitch = -768;
+             if( sndist > 31444 && PN != MUSICANDSFX)
+                 return -1;
+@@ -586,7 +588,7 @@
+         sndist += soundvo[j];
+         if(sndist < 0) sndist = 0;
+ 
+-        if( sndist && PN != MUSICANDSFX && !cansee(cx,cy,cz-(24<<8),cs,sx,sy,sz-(24<<8),SECT) )
++        if( sndist && PN != MUSICANDSFX && (cs < 0 || !cansee(cx,cy,cz-(24<<8),cs,sx,sy,sz-(24<<8),SECT)) ) // Retro-ByteBoi: patch 34
+             sndist += sndist>>5;
+ 
+         if(PN == MUSICANDSFX && SLT < 999)

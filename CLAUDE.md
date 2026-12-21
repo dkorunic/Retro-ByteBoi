@@ -356,7 +356,12 @@ the UART forever; patch 02 had answered the GRP's). Duke patch 33: `playanm` ski
 (allocache's body, 0 where it called `reportandexit`) can't place: Atomic's LOGO.ANM (1.5 MB + 130 KB `anim_t`)
 against the device's ~1.32 MB cache (patch 09's reserve), VOL41A/VOL43A/VOL4E3 too; a crash at every full-game
 start (the shareware has no ANM: no test reached it; the PC's cache is `artsize`, it fits there). `reportandexit`
-read free blocks' NULL `hand` (the panic hid its message). pc_platform.c walks its script with `strtok_r`: the game's console (console.c) calls `strtok`, which
+read free blocks' NULL `hand` (the panic hid its message). Duke patch 34: `cursectnum` -1 (a player outside every
+sector: `processinput` kills one alive and reads sector 0 itself, a dead one stays -1) guarded where it indexes per
+frame: `checksectors` returns (its lotag switch wrote `sector[-1]`), `displayrest`'s automap reveal, the HUD's
+floor palettes (`myos`, player.c's `player_floorpal`: the weapon, masks, fists), `setpal`, `xyzsound`'s underwater
+pitch and its and `pan3dsound`'s `cansee` from the listener's sector (muffled), `moveactors`' riders; processinput past its dead branch runs only for the living, upstream kills one at -1 (the CI soak's UBSan at SOAK_SEED=1797860521; `coords` and
+`movedummyplayers`, debug and multiplayer only, left). pc_platform.c walks its script with `strtok_r`: the game's console (console.c) calls `strtok`, which
 moved the script's place (the soak's "script ended without \"end\"" once a typed command ran). The PC's `port_audio_lock` counts, and aborts on a release
 too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_RegisterTimbreBank` turns Duke's Apogee bank (D3DTIMBR.TMB, 256 x 13 bytes: 128 GM
   programs, then percussion by note) into the GENMIDI lump the player reads (`W_*`/`Z_*` glue in music.c);
