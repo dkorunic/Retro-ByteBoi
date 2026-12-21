@@ -1,0 +1,16 @@
+Retro-ByteBoi: CA_LoadAllSounds stops the sound effect playing before it frees the sound chunks. Every level
+start reloads them (SetupGameLevel), and an AdLib effect still playing (the menu's, as a new game starts) was
+read by the audio callback from its freed chunk (SDL_IMFMusicPlayer's alSound; the PC smoke test's ASan). The
+menu's sound mode change stopped it first (SD_SetSoundMode); the level start didn't.
+
+--- a/src/id_ca.cpp
++++ b/src/id_ca.cpp
+@@ -879,6 +879,8 @@
+ {
+     unsigned start = STARTPCSOUNDS,i;
+ 
++    SD_StopSound ();    // the audio callback still plays from the chunks freed below
++
+     switch (oldsoundmode)
+     {
+         case sdm_Off:

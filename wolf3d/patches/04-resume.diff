@@ -1,0 +1,50 @@
+Retro-ByteBoi: a game kept across a power-off (port/resume.cpp). PlayLoop calls port_game_loop at the top of each
+frame, where the game's state is whole: a due power-off stores the game there (SaveTheGame) and powers off.
+DemoLoop starts with port_game_start: a stored game, loaded (LoadTheGame, as the menu's Load Game), plays before
+the title, as a game loaded from the menu does; it also binds C+A's key to the next weapon when unbound.
+
+--- a/src/wl_main.cpp
++++ b/src/wl_main.cpp
+@@ -8,6 +8,7 @@
+ #endif
+ 
+ #include "wl_def.h"
++#include "port.h"
+ #include "wl_atmos.h"
+ #include <SDL3/SDL_main.h>
+ 
+@@ -1539,6 +1540,16 @@
+     int LastDemo = 0;
+ 
+ //
++// a game kept across a power-off
++//
++    if (port_game_start ())
++    {
++        GameLoop ();
++        VW_FadeOut ();
++        StartCPMusic (INTROSONG);
++    }
++
++//
+ // check for launch from ted
+ //
+     if (param_tedlevel != -1)
+--- a/src/wl_play.cpp
++++ b/src/wl_play.cpp
+@@ -1,6 +1,7 @@
+ // WL_PLAY.C
+ 
+ #include "wl_def.h"
++#include "port.h"
+ 
+ #include "wl_cloudsky.h"
+ #include "wl_shade.h"
+@@ -1271,6 +1272,7 @@
+ 
+     do
+     {
++        port_game_loop ();      // a power-off stores the game here, between frames
+         PollControls ();
+ 
+ //

@@ -14,7 +14,7 @@ endif()
 # Upstream's code, upstream's warnings: silenced
 set_property(SOURCE ${WL_SOURCES} ${WL_OPL_DIR}/dbopl.c APPEND PROPERTY COMPILE_OPTIONS -w)
 set(WL_PORT_SOURCES ${WL_PORT_DIR}/sdl.c ${WL_PORT_DIR}/input.c ${WL_PORT_DIR}/opl3.c ${WL_PORT_DIR}/saves.c
-    ${WL_OPL_DIR}/dbopl.c)
+    ${WL_PORT_DIR}/resume.cpp ${WL_OPL_DIR}/dbopl.c)
 # port/ first: its SDL3/ and opl3.h stand in for SDL3's and Nuked's
 set(WL_INCLUDE_DIRS ${WL_PORT_DIR} ${WL_SRC}/src ${WL_OPL_DIR})
 # Upstream's CMakeLists' defaults, but DEBUGKEYS (Tab cheats: no keyboard here)

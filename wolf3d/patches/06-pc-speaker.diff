@@ -1,0 +1,33 @@
+Retro-ByteBoi: the PC speaker's sound effects are read where the file puts them. A sound is played straight from its
+chunk as read from AUDIOT (a PCSound), whose data[] the compiler places after SoundCommon's padding, at 8 bytes, where
+the file has 6 (a 4-byte length and a 2-byte priority, packed): every PC speaker sound skipped its first 2 samples
+and read 2 bytes past its chunk (the PC smoke test's ASan, once the soak chose the PC speaker in the Sound menu;
+AdLib sounds are converted to the struct's layout as they're read, CA_CacheAdlibSoundChunk). Also, starting and
+stopping one takes the audio mutex, as the AdLib's do: the mixer, on the ByteBoi's other core, read the new length
+with the old pointer.
+
+--- a/src/id_sd.cpp
++++ b/src/id_sd.cpp
+@@ -129,9 +129,11 @@
+ static void
+ SDL_PCPlaySound(PCSound *sound)
+ {
++        SDL_LockMutex(audioMutex);
+         pcLastSample = -1;
+         pcLengthLeft = sound->common.length;
+-        pcSound = sound->data;
++        pcSound = (byte *) sound + ORIG_SOUNDCOMMON_SIZE;   // the file's layout: data follows 6 bytes, not data[]'s 8
++        SDL_UnlockMutex(audioMutex);
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////
+@@ -142,7 +144,9 @@
+ static void
+ SDL_PCStopSound(void)
+ {
++        SDL_LockMutex(audioMutex);
+         pcSound = 0;
++        SDL_UnlockMutex(audioMutex);
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////

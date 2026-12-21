@@ -1,0 +1,111 @@
+Retro-ByteBoi: savegames survive a power cut while they're written (the ByteBoi's power switch cuts power at
+once), as Doom's (patch 16), Duke's, Tyrian's and Celeste's: the menu's saves (Save Game, the quick save) write
+through port/saves.c (port_save_create: <name>.tmp; port_save_commit: the old file to .bak, the .tmp in place,
+the .bak removed), where upstream removed the old file first and wrote the new one in place. Every read puts a
+.bak back first when the file is missing (port_save_recover: the slot list, Load Game, the quick load). A save
+that can't be written is left out (upstream wrote to a NULL file): the menu's slot shows what's on the card; a
+missing file loads nothing.
+
+--- a/src/wl_menu.cpp
++++ b/src/wl_menu.cpp
+@@ -15,6 +15,7 @@
+ #endif
+ 
+ #include "wl_def.h"
++#include "port.h"
+ 
+ extern int lastgamemusicoffset;
+ extern int numEpisodesMissing;
+@@ -1376,7 +1377,10 @@
+             else
+                 strcpy(loadpath, name);
+ 
++            port_save_recover (loadpath);
+             file = fopen (loadpath, "rb");
++            if (!file)
++                return 0;
+             fseek (file, 32, SEEK_SET);
+             loadedgame = true;
+             LoadTheGame (file, 0, 0);
+@@ -1418,7 +1422,10 @@
+             else
+                 strcpy(loadpath, name);
+ 
++            port_save_recover (loadpath);
+             file = fopen (loadpath, "rb");
++            if (!file)
++                break;
+             fseek (file, 32, SEEK_SET);
+ 
+             DrawLSAction (0);
+@@ -1598,8 +1605,9 @@
+             else
+                 strcpy(savepath, name);
+ 
+-            unlink (savepath);
+-            file = fopen (savepath, "wb");
++            file = port_save_create (savepath);
++            if (!file)
++                return 0;
+ 
+             strcpy (input, &SaveGameNames[which][0]);
+ 
+@@ -1611,10 +1619,10 @@
+                 strcpy (&SaveGameNames[which][0], input);
+             }
+ 
+-            fwrite (input, 1, 32, file);
++            bool whole = fwrite (input, 1, 32, file) == 32;
+             fseek (file, 32, SEEK_SET);
+-            SaveTheGame (file, 0, 0);
+-            fclose (file);
++            whole = SaveTheGame (file, 0, 0) && whole;
++            port_save_commit (file, savepath, whole);
+ 
+             return 1;
+         }
+@@ -1678,23 +1686,26 @@
+                 (LSM_X + LSItems.indent + 2, LSM_Y + which * 13 + 1, input, input, true, 31,
+                  LSM_W - LSItems.indent - 30))
+             {
+-                SaveGamesAvail[which] = 1;
+-                strcpy (&SaveGameNames[which][0], input);
+-
+                 if(configdir[0])
+                     snprintf(savepath, sizeof(savepath), "%s/%s", configdir, name);
+                 else
+                     strcpy(savepath, name);
+ 
+-                unlink (savepath);
+-                file = fopen (savepath, "wb");
+-                fwrite (input, 32, 1, file);
+-                fseek (file, 32, SEEK_SET);
++                file = port_save_create (savepath);
++                if (file)
++                {
++                    bool whole = fwrite (input, 32, 1, file) == 1;
++                    fseek (file, 32, SEEK_SET);
+ 
+-                DrawLSAction (1);
+-                SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
++                    DrawLSAction (1);
++                    whole = SaveTheGame (file, LSA_X + 8, LSA_Y + 5) && whole;
+ 
+-                fclose (file);
++                    if (port_save_commit (file, savepath, whole))
++                    {
++                        SaveGamesAvail[which] = 1;
++                        strcpy (&SaveGameNames[which][0], input);
++                    }
++                }
+ 
+                 ShootSnd ();
+                 exit = 1;
+@@ -3634,6 +3645,7 @@
+             else
+                 strcpy(savepath, name);
+ 
++            port_save_recover(savepath);
+             const int handle = open(savepath, O_RDONLY | O_BINARY);
+             if(handle >= 0)
+             {

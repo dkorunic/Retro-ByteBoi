@@ -55,6 +55,8 @@ int wolf3d_main(int argc, char **argv);
 // another build's file. port_where: the player, for the PC's STATE lines.
 bool port_game_in_progress(void);
 bool port_resume_store(void);
+bool port_game_start(void); // at DemoLoop's start (patch 04): true with a stored game loaded, for its GameLoop
+void port_write_config(void); // the settings, as upstream's Quit writes them (the platform's shutdown)
 const char *port_build_id(void);
 void port_where(char *text, size_t size);
 
