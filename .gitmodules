@@ -7,3 +7,6 @@
 [submodule "opentyrian/upstream"]
 	path = opentyrian/upstream
 	url = https://github.com/opentyrian/opentyrian.git
+[submodule "celeste/upstream"]
+	path = celeste/upstream
+	url = https://github.com/lemon32767/ccleste.git
