@@ -18,6 +18,7 @@ static const struct { uint32_t key; SDL_Scancode code; } keymap[] = {
 static SDL_Event queue[16];
 static int queue_head, queue_count;
 static uint32_t buttons_seen;
+static uint32_t ignored; // a virtual key's sources still held once it goes up: not pressed until released
 
 int SDL_PushEvent(SDL_Event *event)
 {
@@ -40,6 +41,14 @@ int SDL_PollEvent(SDL_Event *event)
     if (!queue_count)
     {
         uint32_t buttons = port_buttons();
+        // C+B (MENU) stands for its sources while both are down: B released first left C, Return in the menu Escape
+        // had just opened (Duke's port/input.c likewise)
+        uint32_t down = buttons;
+        if (down & PORT_KEY_SELECT) down |= PORT_KEY_START | PORT_KEY_A;
+        if (down & PORT_KEY_MENU) down |= PORT_KEY_START | PORT_KEY_B;
+        if (down & PORT_KEY_OPTION) down |= PORT_KEY_START | PORT_KEY_UP;
+        ignored = (ignored | (down & ~buttons)) & down;
+        buttons &= ~ignored;
         for (size_t i = 0; i < KEYS; i++) // ups first: a key's down and its sidekick's up in one poll
             if ((buttons_seen & ~buttons) & keymap[i].key)
                 push_key(SDL_KEYUP, keymap[i].code);

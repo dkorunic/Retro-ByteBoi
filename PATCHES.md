@@ -177,7 +177,7 @@ display, buttons, sound task, power management, from Duke's `main.c`), plus thes
 - The Game Menu's help text is copied a row at a time (01: it copied a byte past each row, past the table at the
   last; the PC test's ASan).
 - Saves and settings survive a power cut (02: written to `<name>.tmp`, then put in place; a `.bak` left by a cut is
-  put back before reading), as Doom's and Duke's.
+  put back before reading), as Doom's and Duke's; a file whose writing failed part way leaves the old one.
 - The music synthesizer's vibrato on high notes is right (03: at the port's 11 kHz its step overflowed 32 bits;
   the soak's UBSan).
 - The music synthesizer works through 128 samples at a time, not 512 (04: its three blocks, 6 KB, were on the
@@ -186,6 +186,8 @@ display, buttons, sound task, power management, from Duke's `main.c`), plus thes
   in a 24 KB main task; the PC's 8 MB stack hid it, the smoke test now checks every function's frame).
 - Resume on power-off (06): the game tells the platform where it is (the Game Menu, a level once its start has
   saved, else nothing to keep), and a stored game loads at the next start as the title's Load Game does, once.
+  A power-off in the shop's item list saves the game as leaving the list unbought (the highlighted item is worn,
+  and the old one's price held in the cash, until a choice: it saved a free item).
 
 Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/components/opentyrian/linker.lf`), its
 11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian

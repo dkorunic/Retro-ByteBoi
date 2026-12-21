@@ -59,14 +59,28 @@ int64_t port_time_us(void)
     return clock_us;
 }
 void port_sleep_us(int us) { advance(us > 0 ? us : 0); }
+// Counted, not taken (one thread): a lock left held deadlocks the device's mixer, one released twice breaks its mutex
+static int audio_lock_depth;
+// The output started and stopped under the audio lock (port.h): on the device the mixer may be in the game's callback
+static void check_audio_locked(const char *what)
+{
+    if (!audio_lock_depth)
+    {
+        fprintf(stderr, "%s outside the audio lock\n", what);
+        abort();
+    }
+}
 void port_audio_start(int sample_rate)
 {
+    check_audio_locked("port_audio_start");
     audio_rate = sample_rate;
     audio_mixed_us = clock_us;
 }
-void port_audio_stop(void) { audio_rate = 0; }
-// Counted, not taken (one thread): a lock left held deadlocks the device's mixer, one released twice breaks its mutex
-static int audio_lock_depth;
+void port_audio_stop(void)
+{
+    check_audio_locked("port_audio_stop");
+    audio_rate = 0;
+}
 void port_audio_lock(void) { audio_lock_depth++; }
 void port_audio_unlock(void)
 {

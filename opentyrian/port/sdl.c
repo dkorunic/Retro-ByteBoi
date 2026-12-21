@@ -207,22 +207,29 @@ SDL_AudioDeviceID SDL_OpenAudioDevice(const char *name, int iscapture, const SDL
     device_paused = true;
     return 1;
 }
+// Under the audio lock, as SDL's: once these return the callback isn't running (the game frees what it mixes from)
 void SDL_CloseAudioDevice(SDL_AudioDeviceID dev)
 {
-    if (!device_open)
-        return;
-    port_audio_stop();
-    device_open = false;
+    port_audio_lock();
+    if (device_open)
+    {
+        port_audio_stop();
+        device_open = false;
+    }
+    port_audio_unlock();
 }
 void SDL_PauseAudioDevice(SDL_AudioDeviceID dev, int pause_on)
 {
-    if (!device_open || device_paused == !!pause_on)
-        return;
-    device_paused = !!pause_on;
-    if (device_paused)
-        port_audio_stop();
-    else
-        port_audio_start(PORT_AUDIO_RATE);
+    port_audio_lock();
+    if (device_open && device_paused != !!pause_on)
+    {
+        device_paused = !!pause_on;
+        if (device_paused)
+            port_audio_stop();
+        else
+            port_audio_start(PORT_AUDIO_RATE);
+    }
+    port_audio_unlock();
 }
 void SDL_LockAudioDevice(SDL_AudioDeviceID dev) { port_audio_lock(); }
 void SDL_UnlockAudioDevice(SDL_AudioDeviceID dev) { port_audio_unlock(); }
