@@ -466,7 +466,10 @@ void byteboi_game_run(const byteboi_game_t *g)
 
     rg_storage_mkdir(game->data_dir);
     char path[RG_PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s", game->data_dir, game->data_check);
+    const char *check = game->data_check;
+    if (game->check_rom_file && app->romPath && *app->romPath)
+        check = rg_basename(app->romPath);
+    snprintf(path, sizeof(path), "%s/%s", game->data_dir, check);
     if (access(path, F_OK) != 0)
     {
         RG_LOGW("No game data: %s missing\n", path);

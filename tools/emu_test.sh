@@ -8,19 +8,24 @@
 #   duke3d         v2.0 (eFuse revision 1), SD on SPI: the shareware's title and music
 # and the more-games image (build/retro-byteboi-more.bin):
 #   more-launcher  v2.6, SDMMC, a card last used with the main image (boot.json naming duke3d, absent here): the
-#                  launcher must come up and stay up, with Tyrian's tab, without Duke's
+#                  launcher must come up and stay up, with Tyrian's tab, without Duke's; on Wolfenstein 3D's tab
+#                  (launcher.json), the shareware's 10 files one entry (VSWAP.WL1: patch 55's whole names)
 #   more-tyrian    v2.6, SDMMC: OpenTyrian (ota_1) with Tyrian 2.1's data: its title, music, then its demo (a level)
 #   more-tyrian-nodata  v2.0, SPI: OpenTyrian without its data: says so (an alert; OK goes back to the launcher)
 #   more-celeste   v2.0, SPI: Celeste (ota_2) with its data (celeste/tools/make_data.sh's): its title and music
 #   more-celeste-nodata  v2.6, SDMMC: Celeste without its data: says so
-#   more-doom      v2.0, SPI: Doom from its partition there (ota_3)
+#   more-wolf3d    v2.0, SPI: Wolfenstein 3D (ota_3) with the shareware (wolf3d/tools/make_data.sh's): its signon
+#                  (its "Press a key" waits: esp-emu has no buttons)
+#   more-wolf3d-nodata  v2.6, SDMMC: Wolfenstein 3D without its data: says so
+#   more-doom      v2.0, SPI: Doom from its partition there (ota_4)
 # A run fails on a panic, a reboot, an ESP-IDF or retro-go error, a missing milestone, less than MIN_STACK bytes of
 # the main task's stack left or less than MIN_TASK_STACK of another task's (retro-go's STATS line: STACK, TASKS). Not covered: timing (no cache or SPI timing is emulated, so
 # frame rates mean nothing), the display, the buttons and the DAC (not emulated: no part for them yet).
 #   tools/emu_test.sh [seconds per game run, 90]    (an ESP-IDF shell: fatfsgen.py makes the SD images)
 # Needs esp-emu (tools/get_esp_emu.sh: build/esp-emu; or ESP_EMU=<path>, or in PATH), wads/freedoom1.wad
 # (tools/get_freedoom.sh), duke3d/data/DUKE3D.GRP (duke3d/tools/get_shareware.sh), opentyrian/data
-# (opentyrian/tools/get_data.sh) and build/celeste-data (celeste/tools/make_data.sh build/celeste-data).
+# (opentyrian/tools/get_data.sh), build/celeste-data (celeste/tools/make_data.sh build/celeste-data) and
+# build/wolf3d-data (wolf3d/tools/make_data.sh build/wolf3d-data).
 # MIN_STACK=<bytes> and MIN_TASK_STACK=<bytes> change the stack limits; ONLY="<run>
 # ..." runs only those, KEEP=<dir> keeps their logs there. The timeouts are the host's time: a slow host gets less of the game in.
 set -e
@@ -35,8 +40,8 @@ MORE_IMAGE="$ROOT/build/retro-byteboi-more.bin"
 command -v "$EMU" >/dev/null || { echo "esp-emu not found: tools/get_esp_emu.sh, or set ESP_EMU" >&2; exit 1; }
 [ -n "$IDF_PATH" ] || { echo "run from an ESP-IDF shell (fatfsgen.py): . ~/esp/esp-idf/export.sh" >&2; exit 1; }
 for f in "$IMAGE" "$MORE_IMAGE" "$ROOT/wads/freedoom1.wad" "$ROOT/duke3d/data/DUKE3D.GRP" "$ROOT/opentyrian/data/tyrian1.lvl" \
-	"$ROOT/build/celeste-data/roms/celeste/gfx.bmp"; do
-	[ -f "$f" ] || { echo "missing $f (tools/build.sh, tools/get_freedoom.sh, duke3d/tools/get_shareware.sh, opentyrian/tools/get_data.sh, celeste/tools/make_data.sh build/celeste-data)" >&2; exit 1; }
+	"$ROOT/build/celeste-data/roms/celeste/gfx.bmp" "$ROOT/build/wolf3d-data/roms/wolf3d/VSWAP.WL1"; do
+	[ -f "$f" ] || { echo "missing $f (tools/build.sh, tools/get_freedoom.sh, duke3d/tools/get_shareware.sh, opentyrian/tools/get_data.sh, celeste/tools/make_data.sh build/celeste-data, wolf3d/tools/make_data.sh build/wolf3d-data)" >&2; exit 1; }
 done
 TMP=$(mktemp -d)
 trap '[ -n "$KEEP" ] && cp "$TMP"/*.log "$KEEP"/; rm -rf "$TMP"' EXIT
@@ -132,16 +137,24 @@ run() {
 prep launcher "$IMAGE" - - "" ""
 prep doom "$IMAGE" 2 2 doom "$ROOT/wads/freedoom1.wad"
 prep duke3d "$IMAGE" 4 1 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
-prep more-launcher "$MORE_IMAGE" - 2 duke3d "$ROOT/duke3d/data/DUKE3D.GRP" # a main image's card, Duke last
+# A main image's card, Duke last; Wolfenstein 3D's tab open in the list (StartScreen 2: a tab's files are scanned
+# when it opens; its index: the more image's tabs, Doom, Tyrian, Celeste, Wolfenstein 3D), its data there
+mkdir -p "$TMP/more-launcher.sd/roms/wolf3d" "$TMP/more-launcher.sd/retro-go/config"
+cp "$ROOT"/build/wolf3d-data/roms/wolf3d/* "$TMP/more-launcher.sd/roms/wolf3d/"
+echo '{"SelectedTab": 3, "StartScreen": 2}' >"$TMP/more-launcher.sd/retro-go/config/launcher.json"
+prep more-launcher "$MORE_IMAGE" - 2 duke3d "$ROOT/duke3d/data/DUKE3D.GRP"
 prep more-tyrian "$MORE_IMAGE" 1 2 tyrian "$ROOT/opentyrian/data" tyrian.exe
 prep more-tyrian-nodata "$MORE_IMAGE" 1 1 "" ""
 prep more-celeste "$MORE_IMAGE" 2 1 celeste "$ROOT/build/celeste-data/roms/celeste" celeste.p8
 prep more-celeste-nodata "$MORE_IMAGE" 2 2 "" ""
-prep more-doom "$MORE_IMAGE" 3 1 doom "$ROOT/wads/freedoom1.wad"
-run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added" "!Tab 'celeste' added"
+prep more-wolf3d "$MORE_IMAGE" 3 1 wolf3d "$ROOT/build/wolf3d-data/roms/wolf3d" VSWAP.WL1
+prep more-wolf3d-nodata "$MORE_IMAGE" 3 2 "" ""
+prep more-doom "$MORE_IMAGE" 4 1 doom "$ROOT/wads/freedoom1.wad"
+run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added" "!Tab 'celeste' added" "!Tab 'wolf3d' added"
 run doom "$SECONDS_PER_GAME" slot=1 'using SDMMC' 'IWAD found' 'G_DoPlayDemo'
 run duke3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'GRP identified as' 'Music: '
-run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "Tab 'celeste' added" "!Tab 'duke3d' added" '!Switching to app'
+run more-launcher 15 slot=1 'using SDMMC' 'Storage mounted' "Tab 'doom' added" "Tab 'tyrian' added" "Tab 'celeste' added" "!Tab 'duke3d' added" '!Switching to app' \
+	"Tab 'wolf3d' added at index 3" "Application 'wolf3d': 1 entries"
 # 150 s more than the others: the title waits 30 s of the game's time (slow here: ~10 FPS with sound) for its demo, a
 # level (JE_loadMap: its 76 KB frame before patch 05; the stack's least drops there)
 run more-tyrian $((SECONDS_PER_GAME + 150)) slot=1 'using SDMMC' 'Game data found: .*tyrian1\.lvl' 'Welcome to\.\.\. >> OpenTyrian' \
@@ -151,5 +164,8 @@ run more-tyrian-nodata 30 cs=2 'using SDSPI' 'No game data: .*tyrian1\.lvl' '!Ga
 run more-celeste "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*gfx\.bmp' 'Celeste: ready' 'Audio: 22050 Hz' 'Celeste: music .*mus40\.pcm playing' \
 	'First frame' '!Celeste: (no|can.t|music .* missing|music unreadable)'
 run more-celeste-nodata 30 slot=1 'using SDMMC' 'No game data: .*gfx\.bmp' '!Game data found'
+run more-wolf3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*VSWAP\.WL1' 'Game layout: Wolf3d Shareware v1\.4' \
+	'Audio: 22050 Hz' 'First frame'
+run more-wolf3d-nodata 30 slot=1 'using SDMMC' 'No game data: .*VSWAP\.WL1' '!Game data found'
 run more-doom "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'IWAD found' 'G_DoPlayDemo'
 [ $FAILED = 0 ] && echo "emulator test passed" || { echo "emulator test FAILED" >&2; exit 1; }

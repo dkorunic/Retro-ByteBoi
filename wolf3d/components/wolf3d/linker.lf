@@ -1,0 +1,20 @@
+# libwolf3d.a's variables (the level's maps and actors, the page file's index, the menus' tables) in PSRAM, not the
+# ESP32's ~300 KB of DRAM, as Duke's and Celeste's (IDF's extram_bss is esp_wifi's only, and doesn't take COMMON);
+# the renderer's code (wl_draw.cpp, 14 KB: the ray caster, the wall and sprite scalers) in IRAM, as Doom's (patch 04)
+# and Duke's: each core's cache serves both flash code and PSRAM data, and the level, the page file's textures and
+# the frame are in PSRAM. Not measured on a device. Check: xtensa-esp32-elf-nm wolf3d.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx,
+# IRAM 0x4008xxxx-0x4009xxxx.
+[sections:wolf3d_bss]
+entries:
+    .bss+
+    COMMON
+
+[scheme:wolf3d_extram_bss]
+entries:
+    wolf3d_bss -> extern_ram
+
+[mapping:wolf3d]
+archive: libwolf3d.a
+entries:
+    * (wolf3d_extram_bss)
+    wl_draw (noflash_text)
