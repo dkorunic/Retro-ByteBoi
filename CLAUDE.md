@@ -409,7 +409,9 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   those; the smoke test checks `-fstack-usage` for frames over 16 KB), 06 resume: `port_where` (title, Game Menu, in
   a level once its start saved "LAST LEVEL", slot 11/22); a power-off stores that slot (saving it first at the Game
   Menu, the shop's item list left unbought: `port_menu_settle`, game_menu.c) plus `resume.txt`, emptied (no user-file remove) before the next start loads it as the title's Load Game:
-  the Game Menu before the level, as a death. PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
+  the Game Menu before the level, as a death; 07 a weapon's firing position wraps at 8 too (it was tested before the
+  step: a special weapon's bay left at 8 stepped to 9, past `attack[8]` and the others; the soak's UBSan at
+  SOAK_SEED=1797835549). PC (`tools/pc/pc_platform.c`): Duke's harness; `time()` wrapped
   (2000-01-01 on the virtual clock: the RNG seed and December's Christmas prompt); the emu cards carry
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;

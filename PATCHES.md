@@ -198,6 +198,8 @@ display, buttons, sound task, power management, from Duke's `main.c`), plus thes
   saved, else nothing to keep), and a stored game loads at the next start as the title's Load Game does, once.
   A power-off in the shop's item list saves the game as leaving the list unbought (the highlighted item is worn,
   and the old one's price held in the cash, until a choice: it saved a free item).
+- A weapon's next firing position stays within its 8 (07, the soak's UBSan): a bay left at 8 by another weapon
+  (special weapons share theirs) stepped to 9, and the shot's damage, speed and graphic were read past their arrays.
 
 Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/components/opentyrian/linker.lf`), its
 11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian
