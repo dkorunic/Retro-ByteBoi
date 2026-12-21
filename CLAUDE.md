@@ -146,8 +146,7 @@ symbols/strings for what a change is meant to do.
   one launcher binary for both images), prboom-go 65 (patch 52's inflate left it 1 KB: it took 64 KB from gwenesis, now
   at 0x220000; retro-core's size can't shrink, it's 4 KB over 0xA0000); gwenesis 70,
   duke3d 49 KB with the one spare 64 KB). Moving a partition boundary means rebalancing the others.
-  The more-games image (`partitions-more.csv`, `build/retro-byteboi-more.bin`; design in
-  `docs/superpowers/specs/2026-12-20-more-games-image-design.md`): launcher, then in priority order OpenTyrian,
+  The more-games image (`partitions-more.csv`, `build/retro-byteboi-more.bin`): launcher, then in priority order OpenTyrian,
   Celeste, Wolf3D, Cave Story, Doom last only if it fits: opentyrian ota_1 (0xb0000, 622 KB), celeste ota_2
   (0x80000, 432 KB), wolf3d ota_3 (0xc0000, 733 KB), cavestory ota_4 (0xa0000 at 0x280000, 574 KB), prboom-go
   ota_5 (0xe0000 at 0x320000): the flash is full (Cave Story 66 KB of room, Doom 65; more and Doom leaves). The same launcher and prboom-go binaries
