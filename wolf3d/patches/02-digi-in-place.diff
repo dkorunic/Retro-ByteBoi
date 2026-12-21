@@ -1,0 +1,86 @@
+Retro-ByteBoi: the digitized sounds are mixed where they are in the page file (VSWAP, read whole into
+memory), unsigned 8-bit at 7042 Hz, stepped through at the output rate, not converted up front to 16-bit
+stereo at it: that took 1.86 MB of the ByteBoi's 4 MB PSRAM for the shareware's 148 KB of sounds (more for the
+full game). MixAudio's 4 KB buffer is static: the ByteBoi's sound task has a 4 KB stack.
+
+--- a/src/id_sd.cpp
++++ b/src/id_sd.cpp
+@@ -47,7 +47,7 @@
+ typedef struct
+ {
+     const digichunk *chunk;
+-    Uint32 offset; // in bytes
++    Uint64 offset; // in the sound's 7042 Hz samples, 16.16 fixed point
+     Uint32 started;
+     int left, right; // gain, 0 to PAN_MAX
+ } digichannel;
+@@ -366,19 +366,10 @@
+     if(origsamples + size >= PM_GetEnd())
+         Quit("SD_PrepareSound(%i): Sound reaches out of page file!\n", which);
+ 
+-    const SDL_AudioSpec srcspec = {SDL_AUDIO_U8, 1, ORIGSAMPLERATE};
+-    const SDL_AudioSpec dstspec = {SDL_AUDIO_S16, 2, param_samplerate};
+-    Uint8 *buf;
+-    int len;
+-
+-    if (!SDL_ConvertAudioSamples(&srcspec, origsamples, size, &dstspec, &buf, &len))
+-    {
+-      Quit("SDL_ConvertAudioSamples: %s\n", SDL_GetError());
+-    }
+-
++    // Played where it is, unsigned 8-bit at ORIGSAMPLERATE (MixDigiChannels steps through it)
+     digichunk *const chunk = &SoundChunks[which];
+-    chunk->abuf = buf;
+-    chunk->alen = len;
++    chunk->abuf = origsamples;
++    chunk->alen = size;
+ }
+ 
+ int SD_PlayDigitized(word which,int leftpos,int rightpos)
+@@ -824,20 +815,21 @@
+         if (!ch->chunk)
+             continue;
+ 
+-        const Sint16 *const src = (const Sint16 *)(void *)(ch->chunk->abuf + ch->offset);
+-        const int remaining = (ch->chunk->alen - ch->offset) / 4;
+-        const int n = remaining < frames ? remaining : frames;
++        const Uint8 *const src = ch->chunk->abuf;
++        const Uint64 end = (Uint64)ch->chunk->alen << 16;
++        const Uint64 step = ((Uint64)ORIGSAMPLERATE << 16) / param_samplerate;
++        int j;
+ 
+-        for (int j = 0; j < n; j++)
++        for (j = 0; j < frames && ch->offset < end; j++, ch->offset += step)
+         {
+-            const int l = out[2 * j] + src[2 * j] * ch->left / PAN_MAX;
+-            const int r = out[2 * j + 1] + src[2 * j + 1] * ch->right / PAN_MAX;
++            const int sample = (src[ch->offset >> 16] - 128) * 256;
++            const int l = out[2 * j] + sample * ch->left / PAN_MAX;
++            const int r = out[2 * j + 1] + sample * ch->right / PAN_MAX;
+             out[2 * j] = SDL_clamp(l, SDL_MIN_SINT16, SDL_MAX_SINT16);
+             out[2 * j + 1] = SDL_clamp(r, SDL_MIN_SINT16, SDL_MAX_SINT16);
+         }
+ 
+-        ch->offset += n * 4;
+-        if (n == remaining)
++        if (ch->offset >= end)
+             HaltDigiChannel(i);
+     }
+ 
+@@ -848,7 +840,7 @@
+ static void SDLCALL MixAudio(void *udata, SDL_AudioStream *stream,
+                              int additional_amount, int total_amount)
+ {
+-    Uint8 buf[4096];
++    static Uint8 buf[4096]; // static: the ByteBoi's sound task has a 4 KB stack; one caller, the audio thread
+ 
+     // Amounts are in bytes, and a frame is 16-bit stereo.
+     while (additional_amount >= 4)
+@@ -975,7 +967,6 @@
+ 
+     for(int i = 0; i < STARTMUSIC - STARTDIGISOUNDS; i++)
+     {
+-        if (SoundChunks[i].abuf) SDL_free(SoundChunks[i].abuf);
+         memset(&SoundChunks[i], 0, sizeof(SoundChunks[i]));
+     }
+ 

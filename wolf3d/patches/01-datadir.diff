@@ -1,0 +1,60 @@
+Retro-ByteBoi: a --datadir option, the directory searched first for the data files. The ByteBoi's are
+on the SD card, roms/wolf3d: FatFs has no current directory ("."), and the XDG locations add /games/wolf3d.
+
+--- a/src/datadir.cpp
++++ b/src/datadir.cpp
+@@ -238,6 +238,9 @@
+     if (numdatadirs > 0)
+         return;
+ 
++    // The one --datadir names first
++    adddir(param_datadir);
++
+     // Look in the current directory. The engine always did this.
+     adddir(".");
+ 
+--- a/src/wl_def.h
++++ b/src/wl_def.h
+@@ -593,6 +593,7 @@
+ extern  int      param_audiobuffer;
+ extern  int      param_mission;
+ extern  const char *param_game;
++extern  const char *param_datadir;
+ extern  boolean  param_ignorenumchunks;
+ extern  boolean  always_run;
+ extern  boolean  crosshair;
+--- a/src/wl_main.cpp
++++ b/src/wl_main.cpp
+@@ -84,6 +84,7 @@
+ int     mouseadjustment, mouseadjustment_v;
+ 
+ char    configdir[256] = "";
++const char *param_datadir = NULL;       // searched first for the data files
+ 
+ //
+ // Command line parameter variables
+@@ -1867,6 +1868,16 @@
+                 }
+             }
+         }
++        else IFARG("--datadir")
++        {
++            if(++i >= argc)
++            {
++                printf("The datadir option is missing the dir argument!\n");
++                hasError = true;
++            }
++            else
++                param_datadir = argv[i];
++        }
+         else IFARG("--ignorenumchunks")
+             param_ignorenumchunks = true;
+         else IFARG("--help")
+@@ -1904,6 +1915,7 @@
+             "                        (given in bytes, default: 2048 / (44100 / samplerate))\n"
+             " --ignorenumchunks      Ignores the number of chunks in VGAHEAD.*\n"
+             "                        (may be useful for some broken mods)\n"
++            " --datadir <dir>        Directory searched first for the data files\n"
+             " --configdir <dir>      Directory where config file and save games are stored\n"
+ #if defined(_WIN32)
+             "                        (default: directory of the executable if writable)\n"
