@@ -1,5 +1,5 @@
 # byteboi_game.h's platform (tools/patch_retro_go.sh puts it in the retro-go tree as components/byteboi_game)
-idf_component_register(SRCS byteboi_game.c INCLUDE_DIRS . REQUIRES retro-go driver esp_adc)
+idf_component_register(SRCS byteboi_game.c INCLUDE_DIRS . REQUIRES retro-go driver esp_adc app_update)
 rg_setup_compile_options(-O2)
 # The game ends with exit(): back to the launcher (byteboi_game.c's __wrap_exit)
 target_link_options(${COMPONENT_LIB} INTERFACE -Wl,--wrap=exit)

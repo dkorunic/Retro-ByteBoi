@@ -9,5 +9,5 @@ list(REMOVE_ITEM OT_SOURCES ${OT_SRC}/src/video.c ${OT_SRC}/src/video_scale.c ${
 set_property(SOURCE ${OT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -w)
 # main() is the platform's: OpenTyrian's is called with the arguments it builds
 set_property(SOURCE ${OT_SRC}/src/opentyr.c APPEND PROPERTY COMPILE_DEFINITIONS main=opentyrian_main)
-set(OT_PORT_SOURCES ${OT_PORT_DIR}/sdl.c ${OT_PORT_DIR}/input.c ${OT_PORT_DIR}/video.c ${OT_PORT_DIR}/saves.c)
+set(OT_PORT_SOURCES ${OT_PORT_DIR}/sdl.c ${OT_PORT_DIR}/input.c ${OT_PORT_DIR}/video.c ${OT_PORT_DIR}/saves.c ${OT_PORT_DIR}/resume.c)
 set(OT_INCLUDE_DIRS ${OT_PORT_DIR} ${OT_SRC}/src)

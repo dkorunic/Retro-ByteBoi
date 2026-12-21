@@ -10,6 +10,8 @@
 #   save-load    saved to slot 1 from the Game Menu, loaded back from the title: the same Game Menu
 #   cut-bak      a power cut between a save's renames (only tyrian.sav.bak): the save loads (patch 02)
 #   cut-tmp      a cut while writing (a partial tyrian.sav.tmp beside tyrian.sav): the save loads, the .tmp unread
+#   power        a power-off in a level resumes once at the next start (the Game Menu before it, as the game's death);
+#                at the Game Menu, there; at the title, nothing (port/resume.c, patch 06)
 #   soak         SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
 #                time, printed: SOAK_SEED=<n> repeats a run); a session the game's own Quit ends runs again for the
 #                time left
@@ -109,6 +111,25 @@ head -c 700 "$RUN/tyrian.sav.good" >"$SAVES/tyrian.sav.tmp"
 run "$LOAD state:loaded-tmp end"
 [ "$(field loaded-tmp screen)" = "$(field menu screen)" ] || fail "cut-tmp: the save beside a partial .tmp didn't load"
 echo "ok   cut-tmp: the partial .tmp left unread"
+
+# A power-off in a level (port/resume.c, patch 06): the next start resumes it once, as the game's own death does, at
+# the Game Menu before the level as at its start; the start after that shows the title. At the Game Menu: saved and
+# resumed there. At the title: nothing to resume.
+PLAY_LEVEL="2:DOWN 15 2:DOWN 15 2:DOWN 15 2:DOWN 15 2:A 90 2:A 300"
+run "$NEW_GAME $PLAY_LEVEL 60:UP+A power"
+run "300 state:resumed end"
+run "300 state:after end"
+run "$NEW_GAME power"
+run "300 state:resumed-menu end"
+run "300 power"
+[ "$(grep -c '^RESUME stored' "$LOG")" = 2 ] || fail "power: $(grep -c '^RESUME stored' "$LOG") of 2 power-offs (level, menu) stored the game"
+[ "$(grep -c '^RESUME none' "$LOG")" = 1 ] || fail "power: the title's power-off stored a game"
+[ "$(grep -c 'Resume: loading slot 11' "$RUN/stdout")" = 2 ] || fail "power: not resumed by each power-off's next start only"
+[ "$(field power screen)" != "$(field menu screen)" ] || fail "power: not in the level"
+[ "$(field resumed screen)" = "$(field menu screen)" ] || fail "power: resumed $(field resumed screen), not the Game Menu $(field menu screen)"
+[ "$(field after screen)" = $TITLE_SCREEN ] || fail "power: the start after the resume shows $(field after screen), not the title"
+[ "$(field resumed-menu screen)" = "$(field menu screen)" ] || fail "power: resumed from the Game Menu $(field resumed-menu screen)"
+echo "ok   power: a level and the Game Menu resumed once, the title not"
 
 # The soak: random buttons from the title, menus included; the game's Quit ends a session early: go on for the rest
 echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"

@@ -39,6 +39,8 @@ void app_main(void)
         .height = PORT_HEIGHT,
         .main = &tyrian_main,
         .shutdown = &tyrian_shutdown,
+        .in_progress = &port_game_in_progress, // port/resume.c: the next start loads it (patch 06)
+        .resume_store = &port_resume_store,
     };
     byteboi_game_run(&game);
 }
