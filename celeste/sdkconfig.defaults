@@ -1,0 +1,6 @@
+# On top of the target's sdkconfig, for this app only: the game's statics (79 KB) go to PSRAM
+# (components/celeste/linker.lf)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The game runs in the main task (games/common's byteboi_game_run): esp-emu's least (STACK, tools/emu_test.sh's
+# more-celeste: the title) used 3.9 KB; play and the power-off's resume save (FatFs) aren't reached there: 8 KB of margin
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
