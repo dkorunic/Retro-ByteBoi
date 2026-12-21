@@ -14,6 +14,9 @@ target_compile_options(celeste-pc PRIVATE -m32 -std=gnu17 -g -O1)
 # Each function's stack frame (<object>.su): tools/smoke_test.sh checks them against the ByteBoi's main task
 target_compile_options(celeste-pc PRIVATE -fstack-usage)
 target_link_options(celeste-pc PRIVATE -m32 -Wl,--wrap=time -Wl,--wrap=fread)
+# No _FORTIFY_SOURCE (Ubuntu's GCC defines it): a fread into a buffer of known size becomes __fread_chk, which the
+# wrap above doesn't see, and slowsd: counted no reads (CI's "the music read nothing from the card")
+target_compile_options(celeste-pc PRIVATE -U_FORTIFY_SOURCE)
 if(UNSIGNED_CHAR)
     target_compile_options(celeste-pc PRIVATE -funsigned-char)
 endif()
