@@ -1,0 +1,549 @@
+Retro-ByteBoi: the sound in the ByteBoi's 4 MB of PSRAM (9.4 MB on the PC before; the smoke test's heap step).
+Sound effects stay 8-bit mono, mixed as they play by sslib (SSEnqueueChunk8; S16 stereo copies were 5 MB), the
+stream sounds 40 and 41 at their rendered pitch, played 5 and 6 times a sample (pxt_ChangePitch's copies were
+485 KB; the cache's magic changes: an upstream cache holds those copies). Organya makes one beat at a time,
+the mixer the next as one finishes (OrgBufferFinished, under the audio lock), not org_run in the game's tick:
+2 s of 16 channels' buffers were 2.8 MB, and a stage loading from the SD card outlasts a beat. Its synthesis in
+float, not double (the ESP32's FPU is single precision; double is libgcc's soft-float per operation). Songs
+up to 1024 notes a track (the longest is 593; 5000 kept 640 KB of notes), 16 chunks a channel (181: 81 KB).
+sslib's lock count is gone: the port's lock is recursive, and a count shared unlocked by the game and the
+mixer's callbacks could let the game skip the lock.
+
+--- a/sound/org.cpp
++++ b/sound/org.cpp
+@@ -27,7 +27,6 @@
+ 
+ static stSong song;
+ 
+-static int cache_ahead_time = 2000;		// approximate number of ms to cache ahead (is rounded to a # of beats)
+ 
+ static int buffer_beats;				// # of beats to cache ahead in each buffer
+ static int buffer_samples;				// how many samples are in each outbuffer
+@@ -40,7 +39,6 @@
+ } final_buffer[2];
+ 
+ static uint8_t current_buffer;
+-static bool buffers_full;
+ 
+ static int OrgVolume;
+ 
+@@ -87,7 +85,7 @@
+ 
+ // given an instrument pitch and a note, returns the sampling rate that the
+ // wavetable sample should be played at in order to seem as if it is a recording of that note.
+-static double GetNoteSampleRate(int note, int instrument_pitch)
++static float GetNoteSampleRate(int note, int instrument_pitch)
+ {
+ 	return ((instrument_pitch - 1000.0)/100.0 + pitch[note])*44100/1550;
+ }
+@@ -95,13 +93,13 @@
+ // converts a time in milliseconds to that same time length in samples
+ static int MSToSamples(int ms)
+ {
+-	return (int)(((double)SAMPLE_RATE / (double)1000) * (double)ms);
++	return (int)(((float)SAMPLE_RATE / (float)1000) * (float)ms);
+ }
+ 
+ // converts a sample length to milliseconds
+ static int SamplesToMS(int samples)
+ {
+-	return (int)(((double)samples * 1000) / SAMPLE_RATE);
++	return (int)(((float)samples * 1000) / SAMPLE_RATE);
+ }
+ 
+ 
+@@ -341,6 +339,8 @@
+ 
+ char org_load(char *fname)
+ {
++	org_stop();		// (the mixer makes music into the buffers this frees)
++
+ static const char *magic = "Org-02";
+ char buf[8];
+ FILE *fp;
+@@ -372,7 +372,7 @@
+ 	}
+ 	
+ 	// compute how long the last beat of a note should be (it should not use up the whole beat)
+-	song.ms_of_last_beat_of_note = song.ms_per_beat - (int)((double)song.ms_per_beat * 0.1);
++	song.ms_of_last_beat_of_note = song.ms_per_beat - (int)((float)song.ms_per_beat * 0.1);
+ 	
+ 	// not actually used in this module, but the larger program might want to know this
+ 	song.beats_per_bar = (song.beats_per_step * song.steps_per_bar);
+@@ -448,8 +448,8 @@
+ 	song.samples_per_beat = MSToSamples(song.ms_per_beat);
+ 	song.note_closing_samples = MSToSamples(song.ms_of_last_beat_of_note);
+ 	// take the suggestion on cache ahead time (which is in ms) and figure out how many beats that is
+-	buffer_beats = (cache_ahead_time / song.ms_per_beat) + 1;
+-	if (buffer_beats < 3) buffer_beats = 3;
++	// (a beat: the mixer makes the next as one finishes, see OrgBufferFinished; 2 s of them took 2.8 MB)
++	buffer_beats = 1;
+ 	
+ 	// now figure out how many samples that is.
+ 	buffer_samples = (buffer_beats * song.samples_per_beat);
+@@ -512,17 +512,20 @@
+ 	// fill the first buffer and play it to jumpstart the playback cycle
+ 	//lprintf(" ** org_start: Jumpstarting buffer cycle\n");
+ 	
++	SSLockAudio();
+ 	song.playing = true;
+ 	song.fading = false;
+ 	
+ 	song.volume = OrgVolume;
+ 	SSSetVolume(ORG_CHANNEL, song.volume);
+ 	
+-	// kickstart the first buffer
++	// kickstart both buffers: the mixer refills each as it finishes
+ 	current_buffer = 0;
+ 	generate_music();
+ 	queue_final_buffer();
+-	buffers_full = 0;				// tell org_run to generate the other buffer right away
++	generate_music();
++	queue_final_buffer();
++	SSUnlockAudio();
+ 	
+ 	return 0;
+ }
+@@ -531,12 +534,14 @@
+ // pause/stop playback of the current song
+ void org_stop(void)
+ {
++	SSLockAudio();
+ 	if (song.playing)
+ 	{
+ 		song.playing = false;
+ 		// cancel whichever buffer is playing
+ 		SSAbortChannel(ORG_CHANNEL);
+ 	}
++	SSUnlockAudio();
+ }
+ 
+ bool org_is_playing(void)
+@@ -635,10 +640,15 @@
+ }
+ 
+ 
+-// callback from sslib when a buffer is finished playing.
++// callback from sslib when a buffer is finished playing: the next beat, made by the mixer (under the audio
++// lock), not by org_run in the game's tick, whose stalls (a stage loading from the SD card) would outlast it.
+ static void OrgBufferFinished(int channel, int buffer_no)
+ {
+-	buffers_full = false;
++	if (song.playing)
++	{
++		generate_music();
++		queue_final_buffer();
++	}
+ }
+ 
+ /*
+@@ -651,20 +661,20 @@
+ //	the whole sound (volume_ratio)
+ //  just the left channel (volume_left_ratio)
+ //  just the right channel (volume_right_ratio)
+-static void ComputeVolumeRatios(int volume, int panning, double *volume_ratio, \
+-								double *volume_left_ratio, double *volume_right_ratio)
++static void ComputeVolumeRatios(int volume, int panning, float *volume_ratio, \
++								float *volume_left_ratio, float *volume_right_ratio)
+ {
+-	*volume_ratio = ((double)volume / ORG_MAX_VOLUME);
++	*volume_ratio = ((float)volume / ORG_MAX_VOLUME);
+ 	
+ 	// get volume ratios for left and right channels (panning)
+ 	if (panning < ORG_PAN_CENTERED)
+ 	{	// panning left (make right channel quieter)
+-		*volume_right_ratio = ((double)panning / ORG_PAN_CENTERED);
++		*volume_right_ratio = ((float)panning / ORG_PAN_CENTERED);
+ 		*volume_left_ratio = 1.00f;
+ 	}
+ 	else if (panning > ORG_PAN_CENTERED)
+ 	{	// panning right (make left channel quieter)
+-		*volume_left_ratio = ((double)(ORG_PAN_FULL_RIGHT - panning) / ORG_PAN_CENTERED);
++		*volume_left_ratio = ((float)(ORG_PAN_FULL_RIGHT - panning) / ORG_PAN_CENTERED);
+ 		*volume_right_ratio = 1.00f;
+ 	}
+ 	else
+@@ -679,11 +689,11 @@
+ // if ratio is 0.00, it will return exactly sample1.
+ // if ratio is 1.00, it will return exactly sample2.
+ // and if ratio is something like 0.5, it will mix the samples together.
+-static double Interpolate(int sample1, int sample2, double ratio)
++static float Interpolate(int sample1, int sample2, float ratio)
+ {
+-double s1, s2;
+-	s1 = ((double)sample1 * (1.00f - ratio));
+-	s2 = ((double)sample2 * ratio);
++float s1, s2;
++	s1 = ((float)sample1 * (1.00f - ratio));
++	s2 = ((float)sample2 * ratio);
+ 	return (s1 + s2);
+ }
+ 
+@@ -734,12 +744,12 @@
+ // total_ms: the maximum length the note will play for (controls buffer allocation length)
+ static void note_open(stNoteChannel *chan, int wave, int pitch, int note)
+ {
+-double new_sample_rate;
++float new_sample_rate;
+ #define	samplK	 	 11025		// constant is original sampling rate of the samples in the wavetable
+ 
+ 	// compute how quickly, or slowly, to play back the wavetable sample
+ 	new_sample_rate = GetNoteSampleRate(note, pitch);
+-	chan->sample_inc = (new_sample_rate / (double)samplK);
++	chan->sample_inc = (new_sample_rate / (float)samplK);
+ 	
+ 	chan->wave = wave;
+ 	chan->phaseacc = 0;
+@@ -755,11 +765,11 @@
+ static void note_gen(stNoteChannel *chan, int num_samples)
+ {
+ int i;
+-double audioval;
+-double master_volume_ratio, volume_left_ratio, volume_right_ratio;
++float audioval;
++float master_volume_ratio, volume_left_ratio, volume_right_ratio;
+ int wave;
+ unsigned char pos1, pos2;
+-double iratio;
++float iratio;
+ 
+ 	wave = chan->wave;
+ 	
+@@ -829,16 +839,16 @@
+ static int drum_open(int m_channel, int wave, int note)
+ {
+ stNoteChannel *chan = &note_channel[m_channel];
+-double new_sample_rate;
++float new_sample_rate;
+ int gen_samples;
+ 
+ 	//lprintf("drum_hit: playing drum %d[%s] on channel %d, note %02x volume %d panning %d\n", wave, drum_names[wave], m_channel, note, chan->volume, chan->panning);
+ 	
+ 	new_sample_rate = GetNoteSampleRate(note, song.instrument[m_channel].pitch);
+-	chan->sample_inc = (new_sample_rate / (double)drumK);
++	chan->sample_inc = (new_sample_rate / (float)drumK);
+ 	
+ 	// get the new number of samples for the sound
+-	gen_samples = (int)((double)drumtable[wave].nsamples / chan->sample_inc);
++	gen_samples = (int)((float)drumtable[wave].nsamples / chan->sample_inc);
+ 	
+ 	// precompute volume and panning values since they're the same over the length of the drum
+ 	ComputeVolumeRatios(chan->volume, chan->panning, &chan->master_volume_ratio, &chan->volume_left_ratio, &chan->volume_right_ratio);
+@@ -854,11 +864,11 @@
+ static void drum_gen(int m_channel, int num_samples)
+ {
+ stNoteChannel *chan = &note_channel[m_channel];
+-double volume_ratio, volume_left_ratio, volume_right_ratio;
++float volume_ratio, volume_left_ratio, volume_right_ratio;
+ int wave;
+ int pos1, pos2;
+-double iratio;
+-double audioval;
++float iratio;
++float audioval;
+ int i;
+ 
+ 	volume_ratio = chan->master_volume_ratio;
+@@ -899,16 +909,6 @@
+ 	if (!song.playing)
+ 		return;
+ 	
+-	// keep both buffers queued. if one of them isn't queued, then it's time to
+-	// generate more music for it and queue it back on.
+-	if (!buffers_full)
+-	{
+-		generate_music();				// generate more music into current_buffer
+-		
+-		queue_final_buffer();			// enqueue current_buffer and switch buffers
+-		buffers_full = true;			// both buffers full again until OrgBufferFinished called
+-	}
+-	
+ 	if (song.fading) runfade();
+ }
+ 
+--- a/sound/org.fdh
++++ b/sound/org.fdh
+@@ -31,7 +31,7 @@
+ 
+ //-------------------[referenced from sound/org.cpp]-----------------//
+ static void init_pitch(void);
+-static double GetNoteSampleRate(int note, int instrument_pitch);
++static float GetNoteSampleRate(int note, int instrument_pitch);
+ static int MSToSamples(int ms);
+ static int SamplesToMS(int samples);
+ static bool load_drumtable(const char *pxt_path);
+@@ -52,8 +52,8 @@
+ static void mix_buffers(void);
+ static void queue_final_buffer(void);
+ static void OrgBufferFinished(int channel, int buffer_no);
+-static void ComputeVolumeRatios(int volume, int panning, double *volume_ratio, double *volume_left_ratio, double *volume_right_ratio);
+-static double Interpolate(int sample1, int sample2, double ratio);
++static void ComputeVolumeRatios(int volume, int panning, float *volume_ratio, float *volume_left_ratio, float *volume_right_ratio);
++static float Interpolate(int sample1, int sample2, float ratio);
+ static void ForceSamplePos(int m, int desired_samples);
+ static void silence_gen(stNoteChannel *chan, int num_samples);
+ static void note_open(stNoteChannel *chan, int wave, int pitch, int note);
+--- a/sound/org.h
++++ b/sound/org.h
+@@ -33,7 +33,7 @@
+ #define NOTE_AS			10
+ #define NOTE_B			11
+ 
+-#define MAX_SONG_LENGTH		5000		// max song length to allocate for, in notes
++#define MAX_SONG_LENGTH		1024		// max song length to allocate for, in notes (the game's longest track: 593)
+ 
+ 
+ // this handles the actual synthesis
+@@ -46,11 +46,11 @@
+ 	int outpos;				// incs by 2 for each samples_so_far, one for left ch one for right ch
+ 	int samples_so_far;		// number of samples generated so far into outbuffer
+ 	
+-	double phaseacc;		// current read position inside wavetable sample
+-	double sample_inc;		// speed at which to iterate over the wavetable waveform
++	float phaseacc;		// current read position inside wavetable sample
++	float sample_inc;		// speed at which to iterate over the wavetable waveform
+ 	
+ 	// for drums
+-	double master_volume_ratio, volume_left_ratio, volume_right_ratio;
++	float master_volume_ratio, volume_left_ratio, volume_right_ratio;
+ 	
+ 	int wave;				// index into wavetable (which instrument we're using)
+ 	int volume;				// last volume value sent to note_gen
+--- a/sound/pxt.cpp
++++ b/sound/pxt.cpp
+@@ -15,7 +15,7 @@
+ #include "pxt.fdh"
+ 
+ #define MODEL_SIZE			256
+-#define PXCACHE_MAGICK		'PXC1'
++#define PXCACHE_MAGICK		'PXC2'		// (the stream sounds at their own pitch: see pxt_PrepareToPlay)
+ 
+ // gets the next byte from wave "wave", scales it by the waves volume, and places result in "out".
+ // x * (y / z) = (x * y) / z
+@@ -41,8 +41,9 @@
+ // the final sounds ready to play (after pxt_PrepareToPlay)
+ static struct
+ {
+-	int16_t *buffer;
++	signed char *buffer;	// 8-bit mono, played repeat times each sample
+ 	int len;
++	int repeat;
+ 	int loops_left;
+ 	void (*DoneCallback)(int, int);
+ 	int channel;
+@@ -677,36 +678,24 @@
+ }
+ 
+ 
+-// get an already-rendered pxt 'snd' ready for sending to SDL_mixer.
+-// converts the 8-bit signed audio to SDL_mixer's 16-bit stereo format and
+-// sets up the Mix_Chunk.
++// get an already-rendered pxt 'snd' ready for sslib: a copy of its 8-bit audio, which sslib mixes as it
++// plays (upstream converted every sound to 16-bit stereo here, 5 MB in all). The stream sounds play each
++// sample 5 and 6 times: upstream's pxt_ChangePitch(5.0, 6.0), a "dirty hack" to lower their pitch to the
++// game's SSS0400.
+ void pxt_PrepareToPlay(stPXSound *snd, int slot)
+ {
+-int value;
+-int ap;
+-int i;
+-signed char *buffer = snd->final_buffer;
+-signed short *outbuffer;
+-int malc_size;
+-
+-	// convert the buffer from 8-bit mono signed to 16-bit stereo signed
+-	malc_size = (snd->final_size * 2 * 2);
+-	outbuffer = (signed short *)malloc(malc_size);
+-	
+-	for(i=ap=0;i<snd->final_size;i++)
++	signed char *buffer = (signed char *)malloc(snd->final_size ? snd->final_size : 1);
++	if (!buffer)
+ 	{
+-		value = buffer[i];
+-		value *= 200;
+-		value = htole16(value);
+-		
+-		outbuffer[ap++] = value;		// left ch
+-		outbuffer[ap++] = value;		// right ch
++		staterr("pxt_PrepareToPlay: out of memory for slot %d", slot);
++		return;
+ 	}
++	memcpy(buffer, snd->final_buffer, snd->final_size);
+ 	
+-	
+-	sound_fx[slot].buffer = outbuffer;
++	free(sound_fx[slot].buffer);
++	sound_fx[slot].buffer = buffer;
+ 	sound_fx[slot].len = snd->final_size;
+-	//lprintf("pxt ready to play in slot %d\n", slot);
++	sound_fx[slot].repeat = (slot == 40) ? 5 : (slot == 41) ? 6 : 1;
+ }
+ 
+ // quick-and-dirty function to raise or lower the pitch of a sound.
+@@ -748,14 +737,14 @@
+ 		SSLockAudio();
+ 		if (loop)
+ 		{
+-			chan = SSPlayChunk(chan, sound_fx[slot].buffer, sound_fx[slot].len, slot, pxtLooper);
+-			SSEnqueueChunk(chan, sound_fx[slot].buffer, sound_fx[slot].len, slot, pxtLooper);
++			chan = SSPlayChunk8(chan, sound_fx[slot].buffer, sound_fx[slot].len, sound_fx[slot].repeat, slot, pxtLooper);
++			SSEnqueueChunk8(chan, sound_fx[slot].buffer, sound_fx[slot].len, sound_fx[slot].repeat, slot, pxtLooper);
+ 			
+ 			sound_fx[slot].loops_left = (loop==-1) ? -1 : (loop - 1);
+ 		}
+ 		else
+ 		{
+-			chan = SSPlayChunk(chan, sound_fx[slot].buffer, sound_fx[slot].len, slot, pxtSoundDone);
++			chan = SSPlayChunk8(chan, sound_fx[slot].buffer, sound_fx[slot].len, sound_fx[slot].repeat, slot, pxtSoundDone);
+ 		}
+ 		
+ 		sound_fx[slot].DoneCallback = FinishedCB;
+@@ -788,7 +777,7 @@
+ {
+ 	if (sound_fx[slot].loops_left)
+ 	{
+-		SSEnqueueChunk(chan, sound_fx[slot].buffer, sound_fx[slot].len, slot, pxtLooper);
++		SSEnqueueChunk8(chan, sound_fx[slot].buffer, sound_fx[slot].len, sound_fx[slot].repeat, slot, pxtLooper);
+ 	}
+ 	else
+ 	{
+@@ -858,13 +847,7 @@
+ 		if (pxt_load(fname, &snd)) continue;
+ 		pxt_Render(&snd);
+ 		
+-		// dirty hack; lower the pitch of the Stream Sounds
+-		// to match the way they actually sound in the game
+-		// with the SSS0400 command.
+-		if (slot == 40)
+-			pxt_ChangePitch(&snd, 5.0f);
+-		if (slot == 41)
+-			pxt_ChangePitch(&snd, 6.0f);
++		// (the stream sounds' lower pitch is pxt_PrepareToPlay's repeat: as rendered they took 485 KB)
+ 		
+ 		// save the rendered audio to cache
+ 		if (fp)
+--- a/sound/pxt.fdh
++++ b/sound/pxt.fdh
+@@ -13,6 +13,8 @@
+ void SSLockAudio(void);
+ int SSPlayChunk(int c, signed short *buffer, int len, int userdata, void(*FinishedCB)(int, int));
+ int SSEnqueueChunk(int c, signed short *buffer, int len, int userdata, void(*FinishedCB)(int, int));
++int SSPlayChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int));
++int SSEnqueueChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int));
+ void SSUnlockAudio(void);
+ void SSAbortChannel(int c);
+ 
+--- a/sound/sslib.cpp
++++ b/sound/sslib.cpp
+@@ -100,8 +100,29 @@
+ // FinishedCB:	an optional callback function to call when the chunk stops playing.
+ //
+ // returns:		the channel sound was started on, or -1 if failure.
++static int Enqueue(int c, signed short *buffer, signed char *pcm8, int len, int repeat, int userdata, void(*FinishedCB)(int, int));
++
+ int SSEnqueueChunk(int c, signed short *buffer, int len, int userdata, void(*FinishedCB)(int, int))
+ {
++	return Enqueue(c, buffer, NULL, len, 1, userdata, FinishedCB);
++}
++
++// an 8-bit mono chunk, mixed as it plays (the sound effects: as S16 stereo they took 4 times the memory); each
++// sample played repeat times (the stream sounds' lowered pitch). len in its own samples.
++int SSEnqueueChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int))
++{
++	return Enqueue(c, NULL, buffer, len, repeat, userdata, FinishedCB);
++}
++
++int SSPlayChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int))
++{
++	if (c != -1) SSAbortChannel(c);
++	
++	return SSEnqueueChunk8(c, buffer, len, repeat, userdata, FinishedCB);
++}
++
++static int Enqueue(int c, signed short *buffer, signed char *pcm8, int len, int repeat, int userdata, void(*FinishedCB)(int, int))
++{
+ SSChannel *chan;
+ SSChunk *chunk;
+ 
+@@ -127,7 +148,9 @@
+ 	
+ 	chunk = &chan->chunks[chan->tail];
+ 	chunk->buffer = buffer;
+-	chunk->length = len;							// in 16-bit stereo samples
++	chunk->pcm8 = pcm8;
++	chunk->repeat = repeat;
++	chunk->length = len * repeat;					// in 16-bit stereo samples
+ 	chunk->userdata = userdata;
+ 	
+ 	chunk->bytebuffer = (signed char *)buffer;
+@@ -272,16 +295,16 @@
+ 
+ // the effects of SSLockAudio are cumulative--calling it more than once will lock
+ // the audio "more", and you have to call it the same numbers of times before it will unlock.
++// (the port's lock is recursive: lockcount, shared by the game's thread and the mixer's callbacks
++// unlocked, could let the game go on without the lock)
+ void SSLockAudio(void)
+ {
+-	if (lockcount==0) SDL_LockAudio();
+-	lockcount++;
++	SDL_LockAudio();
+ }
+ 
+ void SSUnlockAudio(void)
+ {
+-	lockcount--;
+-	if (!lockcount) SDL_UnlockAudio();
++	SDL_UnlockAudio();
+ }
+ 
+ /*
+@@ -314,7 +337,16 @@
+ 	}
+ 	
+ //	stat("%d: Channel %d: Copying %d bytes from chunk %d @ %08x -- pos=%d, len=%d", SDL_GetTicks(), cnn, bytes, c, chunk->bytebuffer, chunk->bytepos, chunk->bytelength);
+-	memcpy(&mixbuffer[mix_pos], &chunk->bytebuffer[chunk->bytepos], bytes);
++	if (chunk->pcm8)
++	{
++		int16_t *out = (int16_t *)&mixbuffer[mix_pos];
++		int first = chunk->bytepos / 4;
++		
++		for(int i=0;i<bytes/4;i++)
++			out[i * 2] = out[i * 2 + 1] = chunk->pcm8[(first + i) / chunk->repeat] * 200;
++	}
++	else
++		memcpy(&mixbuffer[mix_pos], &chunk->bytebuffer[chunk->bytepos], bytes);
+ 	mix_pos += bytes;
+ 	chunk->bytepos += bytes;
+ 	
+--- a/sound/sslib.fdh
++++ b/sound/sslib.fdh
+@@ -9,6 +9,8 @@
+ void SSReserveChannel(int c);
+ int SSFindFreeChannel(void);
+ int SSEnqueueChunk(int c, signed short *buffer, int len, int userdata, void(*FinishedCB)(int, int));
++int SSPlayChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int));
++int SSEnqueueChunk8(int c, signed char *buffer, int len, int repeat, int userdata, void(*FinishedCB)(int, int));
+ int SSPlayChunk(int c, signed short *buffer, int len, int userdata, void(*FinishedCB)(int, int));
+ char SSChannelPlaying(int c);
+ int SSGetCurUserData(int c);
+--- a/sound/sslib.h
++++ b/sound/sslib.h
+@@ -3,7 +3,7 @@
+ #define _SSLIB_H
+ 
+ #define SAMPLE_RATE			22050
+-#define MAX_QUEUED_CHUNKS		(180 +1)
++#define MAX_QUEUED_CHUNKS		(16 +1)		// (a looping sound queues 2, the music 2)
+ #define SS_NUM_CHANNELS			16
+ 
+ struct SSChunk
+@@ -11,6 +11,9 @@
+ 	signed short *buffer;
+ 	int length;
+ 	
++	signed char *pcm8;					// or 8-bit mono, each sample played repeat times (SSEnqueueChunk8)
++	int repeat;
++	
+ 	signed char *bytebuffer;			// same as bytebuffer but in BYTES
+ 	int bytelength;						// TOTAL length in BYTES
+ 	

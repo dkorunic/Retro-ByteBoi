@@ -1,0 +1,73 @@
+Retro-ByteBoi: NXEngine as the port's game. main is nx_main (port/files.cpp's cavestory_main calls it with the
+data and save directories). No debug.txt: every log line was a write to the SD card. Bitmapped fonts only and no
+extractor (the data bundle is extracted on the PC: cavestory/tools/make_data.sh). The first start's resolution is
+320x240, the ByteBoi's screen (640x480 can't be had: port/sdl.c refuses it). No replay recorded at every game's
+start (a file kept open and written through the game). main.cpp's own SDL_Delay(int), a usleep, was an overload
+that hid the port's (the PC harness's virtual clock): it calls the port's.
+
+--- a/config.h
++++ b/config.h
+@@ -7,11 +7,11 @@
+ 
+ // SDL_ttf support. if turned off SDL_ttf will not be required but only
+ // bitmap fonts will be supported.
+-#define CONFIG_ENABLE_TTF
++//#define CONFIG_ENABLE_TTF
+ 
+ // include the Doukutsu data-file extractor in the build
+ // (it's needed only the first time the program is run).
+-#define CONFIG_DATA_EXTRACTOR
++//#define CONFIG_DATA_EXTRACTOR
+ 
+ // do image scaling in hardware via OpenGL
+ //#define CONFIG_OPENGL
+--- a/main.cpp
++++ b/main.cpp
+@@ -20,13 +20,12 @@
+ bool freezeframe = false;
+ int flipacceltime = 0;
+ 
+-int main(int argc, char *argv[])
++int nx_main(int argc, char *argv[])
+ {
+ bool inhibit_loadfade = false;
+ bool error = false;
+ bool freshstart;
+ 	
+-	SetLogFilename("debug.txt");
+ 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0)
+ 	{
+ 		staterr("ack, sdl_init failed: %s.", SDL_GetError());
+@@ -604,7 +603,8 @@
+ 	}
+ }
+ 
++// the port's (its virtual clock on the PC); this int overload hid it from the game
+ void SDL_Delay(int ms)
+ {
+-	usleep(ms * 1000);
++	SDL_Delay((Uint32)ms);
+ }
+--- a/replay.cpp
++++ b/replay.cpp
+@@ -375,8 +375,7 @@
+ {
+ 	stat("Replay::OnGameStarting()");
+ 	
+-	if (!IsPlaying())
+-		begin_record_next();
++	// (no replay recorded: a file written all through the game, on the ByteBoi's SD card)
+ }
+ 
+ 
+--- a/settings.cpp
++++ b/settings.cpp
+@@ -25,7 +25,7 @@
+ 		stat("No saved settings; using defaults.");
+ 		
+ 		memset(setfile, 0, sizeof(Settings));
+-		setfile->resolution = 2;		// 640x480 Windowed, should be safe value
++		setfile->resolution = 1;		// 320x240, the ByteBoi's screen
+ 		setfile->last_save_slot = 0;
+ 		setfile->multisave = true;
+ 		
