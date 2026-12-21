@@ -148,7 +148,8 @@ build or another data set refused.
 Cave Story's smoke test likewise (`cavestory/tools/pc/pc_platform.c`, the data `cavestory/tools/make_data.sh`
 writes into `build/cavestory-data`; built 32-bit): the stack frames, the title and its music, no data, Start
 Point's door to First Cave and a star room's blocks drawn in their colours, the memory in use after twelve stages
-(under 2.5 MB: the ByteBoi has 4 MB of PSRAM), jumping and firing, C's combinations (next weapon, the inventory), C
+(under 2.5 MB: the ByteBoi has 4 MB of PSRAM) with no mixer call over 500 us of CPU (Organya's beats are made
+outside it), jumping and firing, C's combinations (next weapon, the inventory; none after C then Right or C then Up), C
 left held from C+B, a save loaded back, both power cuts on it, the power-off resumed once (none at the title), one
 from the pause screen, and resume files of another build or cut short refused. Its fopen refuses a path with a `.`
 or `..` component, as the device's FatFs can't open one. The soak also takes the player to a random stage every 2

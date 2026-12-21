@@ -7,9 +7,10 @@
 #   nodata        no data files: a message, an exit, no fault
 #   stages        a new game: through the intro to Start Point, up to its door and into First Cave; its star
 #                 blocks' room (pinned)
-#   heap          twelve stages (the harness's stage:N steps) after First Cave: the memory in use under 2.5 MB
+#   heap          twelve stages (the harness's stage:N steps) after First Cave: the memory in use under 2.5 MB, no
+#                 mixer call over 500 us of CPU
 #   play          in Start Point with the Polar Star (the console's giveweapon): A jumps, B fires (its sound)
-#   c-combo       C+Right the next weapon, no inventory; C tapped alone the inventory
+#   c-combo       C+Right the next weapon, no inventory (C then Right, C then Up neither); C tapped alone the inventory
 #   menu-kept     C+B (MENU) pauses, B let go first: the C still held does nothing; A resumes (patch 06's keys)
 #   save-load     Start Point's save point writes profile.dat in the save directory; the title's Load lands there
 #   cut-bak       a power cut between a save's renames (only profile.dat.bak): the save loads (patch 07)
@@ -106,7 +107,11 @@ run "$NEW_GAME $START_DOOR $STAGES state:heap end"
 [ "$(field heap stage)" = 48 ] || fail "heap: not in the Waterway (stage $(field heap stage))"
 heap=$(field heap heap)
 [ "$heap" -lt 2621440 ] || fail "heap: $heap bytes in use after twelve stages, over 2.5 MB"
-echo "ok   heap: $heap bytes in use after twelve stages"
+# The mixer's longest call (this thread's CPU, ASan's build): the device's sound task has ~32 ms of queued output to
+# mix in, some 50 times this PC's time; Organya's beats are made outside it (port_audio_read: a beat in it took 1.4 ms)
+mix=$(field heap mix)
+[ "$mix" -lt 500 ] || fail "heap: a mixer call took $mix us of CPU (Organya's beat made in the mixer?)"
+echo "ok   heap: $heap bytes in use after twelve stages; the mixer's longest call $mix us of CPU"
 
 # In Start Point with the Polar Star (the console's giveweapon 2): A jumps; B fires (the same run without B mixes
 # other sound)
@@ -120,9 +125,13 @@ sanitizer_clean || { tail -20 "$LOG" >&2; fail "play: a sanitizer report"; }
 echo "ok   play: jumped, fired"
 
 # Two weapons (the Polar Star the current one): C+Right the next, in the stage; C tapped alone the inventory (mode 2)
-run "$NEW_GAME console:giveweapon_3 console:giveweapon_2 2 state:w0 4:C+RIGHT 20 state:w1 4:C 30 state:inv end"
+# C then Right (a frame apart), and C then Up (retro-go reports OPTION; its options take the keys): no inventory either
+run "$NEW_GAME console:giveweapon_3 console:giveweapon_2 2 state:w0 4:C+RIGHT 20 state:w1 2:C 4:C+RIGHT 20 state:seq \
+	2:C 4:OPTION 20 state:opt 4:C 30 state:inv end"
 [ "$(field w1 weapon)" != "$(field w0 weapon)" ] || fail "c-combo: C+Right kept weapon $(field w0 weapon)"
 [ "$(field w1 mode)" = 1 ] || fail "c-combo: C+Right left the stage (mode $(field w1 mode))"
+[ "$(field seq mode)" = 1 ] || fail "c-combo: C then Right: mode $(field seq mode), not the stage's 1"
+[ "$(field opt mode)" = 1 ] || fail "c-combo: C then Up (retro-go's options): mode $(field opt mode), not the stage's 1"
 [ "$(field inv mode)" = 2 ] || fail "c-combo: C tapped: mode $(field inv mode), not the inventory's 2"
 echo "ok   c-combo: next weapon, inventory"
 

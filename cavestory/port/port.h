@@ -67,6 +67,8 @@ bool port_resume_load(void);
 const char *port_build_id(void);
 // For the PC's STATE lines: where the game is (resume.cpp)
 void port_where(char *text, size_t size);
+// input.c, from port_skip_time: a menu of the platform's took the keys, C's pending tap (the inventory) is off
+void port_input_menu_closed(void);
 // NXEngine's pause screen is up (its keys: port/input.c)
 bool port_pause_screen(void);
 // The PC's live heap after a debug stage switch (port_switch_stage: the stage, the player's tile), and its debug
@@ -82,6 +84,9 @@ void port_audio_stop(void);
 void port_audio_lock(void);
 void port_audio_unlock(void);
 void port_audio_mix(int16_t *stereo, int frames); // interleaved left/right
+// music.cpp: makes Organya's next beat when the mixer finished one (outside the audio lock: never from the mixer);
+// true if another is due. The platform calls it from a task of its own, ahead of the mixer.
+bool port_audio_read(void);
 
 #ifdef __cplusplus
 }

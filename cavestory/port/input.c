@@ -30,6 +30,10 @@ static SDLKey sent[KEYS];    // the key each button's press sent (its release se
 static int c_alone, q_down;  // C pressed alone and nothing joined it yet; the inventory key down, up at the next poll
 static int round_open;       // the buttons read, their events not all taken: the game's poll loop runs until a 0
 
+// C then Up opened retro-go's options (OPTION, which the platform takes: no round saw it); C held when it closed is no
+// tap either
+void port_input_menu_closed(void) { c_alone = 0; }
+
 static void push_key(Uint8 type, SDLKey key)
 {
     if (queue_count == (int)(sizeof(queue) / sizeof(*queue)))

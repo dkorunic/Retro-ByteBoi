@@ -30,6 +30,6 @@ list(TRANSFORM CS_SOURCES APPEND .cpp)
 # Upstream's code, upstream's warnings: silenced
 set_property(SOURCE ${CS_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -w)
 set(CS_PORT_SOURCES ${CS_PORT_DIR}/sdl.c ${CS_PORT_DIR}/input.c ${CS_PORT_DIR}/files.cpp ${CS_PORT_DIR}/saves.c
-    ${CS_PORT_DIR}/resume.cpp)
+    ${CS_PORT_DIR}/resume.cpp ${CS_PORT_DIR}/music.cpp)
 # port/ first: its SDL/SDL.h stands in for SDL 1.2's (<SDL/SDL.h>; settings.cpp's <SDL.h> from port/SDL)
 set(CS_INCLUDE_DIRS ${CS_PORT_DIR} ${CS_PORT_DIR}/SDL ${CS_SRC})
