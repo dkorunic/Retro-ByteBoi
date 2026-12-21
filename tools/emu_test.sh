@@ -148,8 +148,8 @@ run more-tyrian $((SECONDS_PER_GAME + 150)) slot=1 'using SDMMC' 'Game data foun
 	'Audio: 11025 Hz' 'First frame'
 # (the alert waits for a key, which esp-emu can't press: the switch back to the launcher isn't reached)
 run more-tyrian-nodata 30 cs=2 'using SDSPI' 'No game data: .*tyrian1\.lvl' '!Game data found'
-run more-celeste "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*gfx\.bmp' 'Celeste: ready' 'Audio: 22050 Hz' \
-	'First frame' '!Celeste: (no|can.t)'
+run more-celeste "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*gfx\.bmp' 'Celeste: ready' 'Audio: 22050 Hz' 'Celeste: music .*mus40\.pcm playing' \
+	'First frame' '!Celeste: (no|can.t|music .* missing|music unreadable)'
 run more-celeste-nodata 30 slot=1 'using SDMMC' 'No game data: .*gfx\.bmp' '!Game data found'
 run more-doom "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'IWAD found' 'G_DoPlayDemo'
 [ $FAILED = 0 ] && echo "emulator test passed" || { echo "emulator test FAILED" >&2; exit 1; }

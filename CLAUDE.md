@@ -414,9 +414,11 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   as drawn; its tile_flags read guarded: 128 entries, tiles to 255), the buttons (A jump, B dash, C pause; a virtual
   key's held sources ignored, Tyrian's mask; the title's "x+c" printed "a+b"), 30 FPS. `port/audio.c`: 23 WAVs
   (22050 Hz mono S16) in memory on 8 channels; music `mus*.pcm` (`tools/make_data.sh`: upstream's Ogg via
-  `tools/ogg2pcm.c` on stb_vorbis) opened and read by the sound task in `port_audio_mix` outside the audio lock (a
-  slow card delays the sound, not the game: the smoke test's `slowsd:50`, over a frame's 33 ms: 20 fit in its slack),
-  fades and loop. The app sets retro-go's filter Off once (`DispFilter` never stored): nearest neighbour to 240x240.
+  `tools/ogg2pcm.c` on stb_vorbis) opened and read by `port_audio_read` on games/common's `game_read` task (the
+  `audio_read` hook, 4 KB, below the sound task) into a 372 ms ring the mixer takes from: a slow card drops the music
+  out, never stalls the game or the sound task (an I2S output run dry repeats its last ~33 ms: a buzz; the driver's
+  `tx_desc_auto_clear` would write 0, the internal DAC's rail, not its 0x8000 silence: a pop instead). The PC
+  platform aborts on a read in the mixer; the smoke test's `slowsd:50` makes every read take 50 ms. Fades and loop. The app sets retro-go's filter Off once (`DispFilter` never stored): nearest neighbour to 240x240.
   Patch 01 `Celeste_P8_in_game()`. Resume (`port/resume.c`): state + camera + music + the shown frame (`_draw` moves
   clouds/particles, draws nothing while `freeze`) in `saves/celeste/resume.sav`, removed before use; its version word
   is FNV-1a of `port_build_id()` (the device: ELF SHA-256; the state holds a text pointer) xor the state size.

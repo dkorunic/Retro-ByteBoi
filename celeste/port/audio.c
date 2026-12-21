@@ -2,8 +2,10 @@
 // at start and mixed on 8 channels (SDL_mixer's default: a sound with every channel busy isn't played), the music
 // (mus*.pcm: make_data.sh's conversion of upstream's Ogg files, raw 16-bit at 22050 Hz) streamed from the card,
 // looped, music(index, fade)'s fades in and out, everything held while paused. The game thread only changes the
-// requests, under port_audio_lock; the platform's sound thread opens and reads the music file in port_audio_mix,
-// outside the lock: a slow card makes the sound late (the output then drops out), never the game.
+// requests, under port_audio_lock. The music file is opened and read by port_audio_read, on the platform's reader
+// thread, into a ring of RING samples; port_audio_mix (the sound thread) only takes from the ring. A slow card
+// empties the ring and the music drops out while the sound effects play on: neither the game nor the sound thread
+// ever waits for the card (an output run dry repeats its last buffers on the device: a buzz).
 #include <stdlib.h>
 #include <string.h>
 #include "port.h"
@@ -20,9 +22,19 @@ static char music_dir[400];
 // The music asked for (the game thread, under the lock): a file, -1 for none; a request is new when gen changes
 static int music_want = -1, music_fade_ms;
 static unsigned music_gen;
-// The music playing (the sound thread's own): its file, request, volume (1 << 16 is full) and its step a sample
+// The music read ahead (under the lock): samples [ring_tail, ring_head) of the file asked for by request ring_gen;
+// music_stop: the mixer faded out request music_stop (the reader closes its file)
+#define RING 8192 // 372 ms
+static int16_t ring[RING];
+static unsigned ring_head, ring_tail, ring_gen, music_stop;
+// The reader thread's own: its file and the request it is of
 static FILE *music_file;
-static unsigned music_gen_playing;
+static unsigned reader_gen;
+static bool rewound; // and nothing read since
+// The sound thread's own: the request heard last, the one whose music plays (src), its volume (1 << 16 is full)
+// and its step a sample
+static unsigned mix_gen, mix_src;
+static bool mix_on;
 static int32_t music_gain, music_gain_step;
 #define GAIN_FULL (1 << 16)
 
@@ -136,49 +148,60 @@ void audio_pause(bool on)
     port_audio_unlock();
 }
 
-// The sound thread's side of a new request: the file opened (outside the lock), the fade set
-static void music_start(int want, int fade_ms)
+// The reader thread (the platform's): opens the music asked for and keeps the ring full, looping the file. True if it
+// read something (call it again), false when there was nothing to do (the ring full, no music).
+bool port_audio_read(void)
 {
-    int32_t step = fade_ms ? GAIN_FULL / (fade_ms * (PORT_AUDIO_RATE / 1000)) + 1 : GAIN_FULL;
-    if (want < 0) // a fade out of what plays, or a stop
+    port_audio_lock();
+    unsigned gen = music_gen, stop = music_stop, room = RING - (ring_head - ring_tail);
+    int want = music_want;
+    port_audio_unlock();
+    if (gen != reader_gen && want >= 0) // a new track; a fade out (want < 0) goes on reading the old one
     {
-        music_gain_step = -step;
-        return;
+        if (music_file)
+            fclose(music_file);
+        char path[440];
+        snprintf(path, sizeof(path), "%s/mus%d.pcm", music_dir, want);
+        rewound = false;
+        music_file = fopen(path, "rb");
+        printf("Celeste: music %s %s\n", path, music_file ? "playing" : "missing");
+        port_audio_lock();
+        ring_head = ring_tail = 0;
+        ring_gen = gen;
+        port_audio_unlock();
+        room = RING;
     }
-    if (music_file)
+    reader_gen = gen;
+    if (music_file && stop == ring_gen) // faded out
+    {
         fclose(music_file);
-    char path[440];
-    snprintf(path, sizeof(path), "%s/mus%d.pcm", music_dir, want);
-    music_file = fopen(path, "rb");
-    music_gain = fade_ms ? 0 : GAIN_FULL;
-    music_gain_step = step;
-}
-
-// frames samples of the music into out (zeros where there's none), the file looped
-static void music_read(int16_t *out, int frames)
-{
-    static uint8_t bytes[2 * 512];
-    int done = 0;
-    bool rewound = false; // and nothing read since: an empty file
-    while (music_file && done < frames)
-    {
-        int n = frames - done > 512 ? 512 : frames - done;
-        size_t got = fread(bytes, 2, n, music_file);
-        for (size_t i = 0; i < got; i++)
-            out[done + i] = (int16_t)(bytes[2 * i] | bytes[2 * i + 1] << 8);
-        done += got;
-        rewound = rewound && got == 0;
-        if (got < (size_t)n)
-        {
-            if (ferror(music_file) || rewound || fseek(music_file, 0, SEEK_SET) != 0)
-            {
-                fclose(music_file); // a read error, or an empty file: no music until the next request
-                music_file = NULL;
-            }
-            rewound = true;
-        }
+        music_file = NULL;
     }
-    memset(out + done, 0, (frames - done) * sizeof(*out));
+    if (!music_file || room < 512)
+        return false;
+
+    static uint8_t bytes[2 * 512];
+    static int16_t samples[512];
+    size_t got = fread(bytes, 2, 512, music_file);
+    for (size_t i = 0; i < got; i++)
+        samples[i] = (int16_t)(bytes[2 * i] | bytes[2 * i + 1] << 8);
+    rewound = rewound && got == 0;
+    if (got < 512)
+    {
+        if (ferror(music_file) || rewound || fseek(music_file, 0, SEEK_SET) != 0) // an error, or an empty file
+        {
+            printf("Celeste: music unreadable, stopped\n");
+            fclose(music_file);
+            music_file = NULL;
+        }
+        rewound = true;
+    }
+    port_audio_lock();
+    if (ring_gen == gen) // no new track meanwhile
+        for (size_t i = 0; i < got; i++)
+            ring[ring_head++ % RING] = samples[i];
+    port_audio_unlock();
+    return true;
 }
 
 void port_audio_mix(int16_t *stereo, int frames)
@@ -189,29 +212,40 @@ void port_audio_mix(int16_t *stereo, int frames)
     bool hold = paused;
     unsigned gen = music_gen;
     int want = music_want, fade_ms = music_fade_ms;
+    if (gen != mix_gen) // a new request: its fade
+    {
+        mix_gen = gen;
+        int32_t step = fade_ms ? GAIN_FULL / (fade_ms * (PORT_AUDIO_RATE / 1000)) + 1 : GAIN_FULL;
+        if (want < 0) // a fade out of what plays, or a stop
+            music_gain_step = -step;
+        else
+        {
+            mix_src = gen, mix_on = true;
+            music_gain = fade_ms ? 0 : GAIN_FULL;
+            music_gain_step = step;
+        }
+    }
+    int got = 0; // the music there is (a slow card: less than frames, the rest silence)
+    if (!hold && mix_on && ring_gen == mix_src)
+        for (; got < frames && ring_tail != ring_head; got++)
+            mono[got] = ring[ring_tail++ % RING];
     port_audio_unlock();
 
-    if (gen != music_gen_playing)
+    memset(mono + got, 0, (frames - got) * sizeof(*mono));
+    if (got)
     {
-        music_gen_playing = gen;
-        music_start(want, fade_ms);
-    }
-    if (hold || !music_file)
-        memset(mono, 0, frames * sizeof(*mono));
-    else
-    {
-        music_read(mono, frames);
-        for (int i = 0; i < frames; i++)
+        for (int i = 0; i < got; i++)
         {
             music_gain += music_gain_step;
             if (music_gain >= GAIN_FULL)
                 music_gain = GAIN_FULL, music_gain_step = 0;
-            else if (music_gain <= 0)
+            else if (music_gain <= 0) // faded out: stopped, the reader closes its file
             {
                 music_gain = 0;
-                if (music_file) // faded out: stopped
-                    fclose(music_file);
-                music_file = NULL;
+                mix_on = false;
+                port_audio_lock();
+                music_stop = mix_src;
+                port_audio_unlock();
                 memset(mono + i, 0, (frames - i) * sizeof(*mono));
                 break;
             }

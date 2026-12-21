@@ -20,6 +20,10 @@ typedef struct
     // (called from the game's frame, port_game_loop; the game loads it at its next start, once)
     bool (*in_progress)(void);
     bool (*resume_store)(void);
+    // Reads the sound's data from the card ahead of the mixer, from a task of its own (the sound task must never
+    // wait for the card: its output would run dry and repeat): called again at once while it returns true, else
+    // after 10 ms. May be NULL.
+    bool (*audio_read)(void);
 } byteboi_game_t;
 
 void byteboi_game_run(const byteboi_game_t *game); // doesn't return

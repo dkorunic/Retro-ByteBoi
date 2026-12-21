@@ -29,6 +29,7 @@ static rg_surface_t *frame, *shown;
 static SemaphoreHandle_t audio_mutex;
 static volatile bool audio_on, audio_parked; // parked: retro-go is taking the output down (RG_EVENT_SHUTDOWN)
 static rg_task_t *audio_task_handle; // its stack: 4 KB, OpenTyrian's mixer and synth left 0.8 KB of 3 (esp-emu)
+static rg_task_t *read_task_handle;  // game->audio_read's: FatFs reads (Celeste's fopen/fread)
 static volatile int audio_repeat = 1;
 
 // Power management, Doom's (prboom-go's main.c, patches 11, 18, 20-22): auto-sleep after some minutes without input
@@ -344,6 +345,14 @@ static void audio_task(void *arg)
     }
 }
 
+// game->audio_read's task: below the sound task, which runs while it waits for the card
+static void read_task(void *arg)
+{
+    while (1)
+        if (audio_parked || !audio_on || !game->audio_read()) // parked: the card is going away
+            rg_task_delay(10);
+}
+
 void port_audio_start(int sample_rate)
 {
     audio_repeat = sample_rate >= DAC_MIN_RATE ? 1 : (DAC_MIN_RATE + sample_rate - 1) / sample_rate;
@@ -352,6 +361,11 @@ void port_audio_start(int sample_rate)
     if (!audio_task_handle)
         audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 4 * 1024, RG_TASK_PRIORITY_2, 1);
     RG_ASSERT(audio_task_handle, "Out of memory");
+    if (game->audio_read && !read_task_handle)
+    {
+        read_task_handle = rg_task_create("game_read", &read_task, NULL, 4 * 1024, RG_TASK_PRIORITY_1, 1);
+        RG_ASSERT(read_task_handle, "Out of memory");
+    }
     audio_on = true;
 }
 
