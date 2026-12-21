@@ -16,6 +16,10 @@ typedef struct
     int width, height;      // the frame, 8-bit indexed: port_framebuffer()
     int (*main)(int argc, char **argv); // runs the game (from app_main, the main task); returning quits to the launcher
     void (*shutdown)(void); // retro-go is switching off or leaving (RG_EVENT_SHUTDOWN): settings to keep; may be NULL
+    // Resume on power-off, both or neither (NULL): is a game in progress, worth keeping for the next start; store it
+    // (called from the game's frame, port_game_loop; the game loads it at its next start, once)
+    bool (*in_progress)(void);
+    bool (*resume_store)(void);
 } byteboi_game_t;
 
 void byteboi_game_run(const byteboi_game_t *game); // doesn't return
@@ -27,7 +31,7 @@ void port_set_palette(const uint8_t *rgb); // 256 colours, R, G, B each 0-255
 uint32_t port_buttons(void);               // RG_KEY_*; retro-go's menus open (and block) in here
 int64_t port_time_us(void);
 void port_sleep_us(int us);
-void port_game_loop(void); // once a game frame: a due power-off goes from here
+void port_game_loop(void); // once a game frame, where its state is whole: a due power-off stores the game and goes
 void port_audio_start(int sample_rate);
 void port_audio_stop(void);
 void port_audio_lock(void); // recursive

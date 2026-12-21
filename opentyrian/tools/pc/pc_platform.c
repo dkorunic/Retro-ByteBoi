@@ -9,6 +9,8 @@
 //   state:NAME   prints a STATE line named NAME: frames shown, the shown frame's CRC-32 (with its palette), audio
 //                samples mixed that weren't 0, the clock in ms
 //   end          prints a STATE line and exits 0 (the game's own exit is exit 0 too, with a STATE line named exit)
+//   power        a power-off: at the next frame (port_game_loop), prints a STATE line named power, stores the game to
+//                resume (port/resume.c), prints "RESUME stored" or "RESUME none" and exits 0
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +29,7 @@ static uint32_t step_keys;
 static long frames_shown;
 static int audio_rate;
 static long audio_frames, audio_nonzero;
-static bool ended;
+static bool ended, power_due;
 static uint32_t random_state; // random:'s generator (xorshift32), 0 when not in a random step
 static int64_t random_next_us;
 #define FRAME_US (1000000 / 30)
@@ -188,6 +190,13 @@ static void next_step(void)
             ended = true;
             exit(0);
         }
+        else if (!strcmp(step, "power")) // no button from here on: the next frame powers off
+        {
+            power_due = true;
+            step_keys = 0;
+            step_end = INT64_MAX;
+            return;
+        }
         else if (!strncmp(step, "random:", 7))
         {
             int frames = atoi(step + 7);
@@ -228,7 +237,15 @@ uint32_t port_buttons(void)
     return step_keys;
 }
 
-void port_game_loop(void) {}
+void port_game_loop(void)
+{
+    if (!power_due)
+        return;
+    print_state("power");
+    fprintf(stderr, "RESUME %s\n", port_resume_store() ? "stored" : "none");
+    ended = true;
+    exit(0);
+}
 
 // time() on the virtual clock from 2000-01-01 (linked with --wrap=time): runs repeat (the game seeds its random
 // numbers with it) and no date brings the Christmas prompt

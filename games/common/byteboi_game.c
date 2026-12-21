@@ -9,6 +9,7 @@
 #include <freertos/semphr.h>
 #include <driver/gpio.h>
 #include <driver/ledc.h>
+#include <esp_ota_ops.h>
 #include <esp_sleep.h>
 #include <rg_system.h>
 #include "byteboi_game.h"
@@ -21,6 +22,7 @@
 #define DAC_MIN_RATE 20000
 
 static const byteboi_game_t *game;
+static rg_app_t *app;
 // The game draws into frame (internal RAM: written per pixel); a finished frame is copied to shown (PSRAM), which
 // the display task sends over SPI (~30 ms) while the game draws the next one
 static rg_surface_t *frame, *shown;
@@ -31,16 +33,22 @@ static volatile int audio_repeat = 1;
 
 // Power management, Doom's (prboom-go's main.c, patches 11, 18, 20-22): auto-sleep after some minutes without input
 // (the screen dims 10 s before; the options' "Auto sleep"), a blinking battery below 15% and a power-off when it's
-// empty, both unless charging. The power-off is ByteBoi-Library's shutdown(): deep sleep with no wake-up source.
+// empty, both unless charging. The power-off is ByteBoi-Library's shutdown(): deep sleep with no wake-up source. A game
+// in progress (game->in_progress) is stored first (game->resume_store) and resumes at the next start: at the game's
+// frame (port_game_loop), where its state is whole; without one, or after SAVE_WAIT_US, off without it.
 #define DIM_BEFORE_US (10 * 1000000LL)
 #define LOW_BATTERY 16.f          // ByteBoi-Library's warning: 15% or less
 #define EMPTY_LEVEL 2.f           // its "Battery empty! Shutting down": 1% or less, here for 10 s (EMPTY_US)
 #define EMPTY_AT_BOOT 1.f         // its power-off at start-up: 0%
 #define EMPTY_US (10 * 1000000LL) // single readings are noisy
+#define SAVE_WAIT_US (15 * 1000000LL) // a power-off waits this long for the game's frame to save, then goes without
 static const char *SETTING_AUTO_SLEEP = "AutoSleep";
 static const int sleep_choices[] = {0, 1, 5, 15, 30}; // minutes, the stock firmware's "Auto shutdown"; 0 = off
 static int sleep_minutes = 5;
-static bool low_battery, powering_off;
+static bool low_battery;
+static const char *off_message;    // a power-off is due (port_game_loop stores the game, then powers off)
+static int64_t off_since;
+static bool off_due, powering_off; // off_due until a key or the charger cancels it; powering_off: no way back
 
 // A usable reading, not charging; readings under 3 V (a LiPo cuts off before) are no reading
 static bool battery_read(rg_battery_t *battery)
@@ -64,10 +72,35 @@ static void backlight_fade(int percent, int ms, ledc_fade_mode_t wait)
     ledc_set_fade_time_and_start(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty, ms, wait);
 }
 
-// ByteBoi-Library's shutdown(): backlight and amplifier off and held so in deep sleep, no wake-up source
-static void power_off(const char *message)
+static bool in_progress(void)
 {
-    powering_off = true;
+    return game->in_progress && game->resume_store && game->in_progress();
+}
+
+// The game stored for the next start. retro-go's "Startup: Launcher" starts games once (RG_BOOT_ONCE): it made the
+// launcher the next boot when this app started, so this app once more instead
+static void store_resume(void)
+{
+    bool ok = game->resume_store();
+    RG_LOGI("Resume %s\n", ok ? "stored" : "not stored");
+    if (ok && (app->bootFlags & RG_BOOT_ONCE))
+    {
+        // shortcut: retro-go's private boot.json key (rg_system.c's SETTING_BOOT_FLAGS), as Doom's and Duke's;
+        // recheck on retro-go updates. Deleted first: the same values in memory aren't "changed"
+        rg_settings_delete(NS_BOOT, "BootFlags");
+        rg_settings_set_number(NS_BOOT, "BootFlags", app->bootFlags);
+        rg_settings_commit();
+        if (esp_ota_set_boot_partition(esp_ota_get_running_partition()) != ESP_OK)
+            RG_LOGE("Resume: not set as the next boot, the save waits for a later start\n");
+    }
+}
+
+// ByteBoi-Library's shutdown(): backlight and amplifier off and held so in deep sleep, no wake-up source
+static void power_off(const char *message, bool save)
+{
+    powering_off = true; // the save may draw, and power_tick runs in its input reads: no second power-off mid-save
+    if (save)
+        store_resume();
     rg_display_sync(true);
     if (message)
     {
@@ -118,10 +151,15 @@ static void power_tick(bool input, bool menu)
     low_battery = battery_read(&battery) && battery.level < LOW_BATTERY;
     if (!battery_below(EMPTY_LEVEL) || !battery_ok)
         battery_ok = now;
-    if (now - battery_ok >= EMPTY_US)
-        power_off("Battery empty: switching off");
-    else if (sleep_minutes && now - activity >= sleep_us)
-        power_off(NULL);
+    bool empty = now - battery_ok >= EMPTY_US, sleep_due = sleep_minutes && now - activity >= sleep_us;
+
+    // Due while its cause lasts: a key or the charger before the game's frame saves cancels it
+    if ((sleep_due || empty) && !off_due)
+        off_since = now;
+    off_due = sleep_due || empty;
+    off_message = empty ? "Battery empty: switching off" : NULL;
+    if (off_due && (!in_progress() || now - off_since >= SAVE_WAIT_US))
+        power_off(off_message, false);
 }
 
 static void any_power_tick(void)
@@ -134,6 +172,8 @@ static void any_power_tick(void)
 
 void port_game_loop(void)
 {
+    if (off_due && !powering_off)
+        power_off(off_message, in_progress());
 }
 
 // A palette change the next port_present carries, else shown is sent again with it (show_palette)
@@ -397,13 +437,13 @@ void byteboi_game_run(const byteboi_game_t *g)
         .options = &options_handler,
     };
     game = g;
-    rg_system_init(22050, &handlers, NULL); // the rate port_audio_start sets
+    app = rg_system_init(22050, &handlers, NULL); // the rate port_audio_start sets
     sleep_minutes = rg_settings_get_number(NS_APP, SETTING_AUTO_SLEEP, 5);
     gpio_set_direction(BYTEBOI_GPIO_CHARGING, GPIO_MODE_INPUT);
     for (int i = 0; i < 20 && !rg_input_read_battery().present; i++) // retro-go's input task reads it first
         rg_usleep(10000);
     if (battery_below(EMPTY_AT_BOOT)) // as ByteBoi-Library at boot: don't run an empty battery down further
-        power_off("Battery empty: switching off");
+        power_off("Battery empty: switching off", false);
     byteboi_app_power_tick = &any_power_tick; // patch 40
     audio_mutex = xSemaphoreCreateRecursiveMutex();
     frame = rg_surface_create(game->width, game->height, RG_PIXEL_PAL565_BE, MEM_FAST);

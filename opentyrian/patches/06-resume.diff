@@ -1,0 +1,69 @@
+Retro-ByteBoi: resume on power-off (port/resume.c). Where the game is, for the platform's power-off: at the Game
+Menu (JE_itemScreen, from the episode script's ']'), in a level once its start has saved its "LAST LEVEL" slot, else
+nothing to resume (the title loop, a demo, a level without that save). At start, a stored game is loaded as the
+title's Load Game does (JE_operation), once, and the title skipped.
+
+--- a/src/opentyr.c
++++ b/src/opentyr.c
+@@ -49,6 +49,7 @@
+ #include "video.h"
+ #include "video_scale.h"
+ #include "xmas.h"
++#include "port.h"
+ 
+ #include "SDL.h"
+ 
+@@ -886,6 +887,7 @@
+ 
+ 		gameLoaded = false;
+ 		jumpSection = false;
++		port_where = PORT_AT_TITLE;  // Retro-ByteBoi: nothing to resume
+ 
+ #ifdef WITH_NETWORK
+ 		if (isNetworkGame)
+@@ -895,7 +897,16 @@
+ 		else
+ #endif
+ 		{
+-			if (!titleScreen())
++			// Retro-ByteBoi: a game powered off in a level or at the Game Menu, once (port/resume.c): loaded as from
++			// the title's Load Game
++			const int resumeSlot = port_resume_take();
++			if (resumeSlot != 0)
++			{
++				performSave = false;
++				JE_operation(resumeSlot);
++			}
++
++			if (!gameLoaded && !titleScreen())
+ 			{
+ 				// Player quit from title screen.
+ 				break;
+--- a/src/tyrian2.c
++++ b/src/tyrian2.c
+@@ -48,6 +48,7 @@
+ #include "sprite.h"
+ #include "vga256d.h"
+ #include "video.h"
++#include "port.h"
+ 
+ #include <assert.h>
+ #include <ctype.h>
+@@ -837,6 +838,7 @@
+ 	{
+ 		temp = twoPlayerMode ? 22 : 11;
+ 		JE_saveGame(temp, "LAST LEVEL    ");
++		port_where = PORT_IN_LEVEL;  // Retro-ByteBoi: a power-off resumes the level from this save
+ 	}
+ 
+ 	twoPlayerLinked = false;
+@@ -2512,7 +2514,9 @@
+ 							itemAvailMax[i] = j;
+ 						}
+ 
++						port_where = PORT_AT_MENU;  // Retro-ByteBoi: a power-off saves here and resumes here
+ 						JE_itemScreen();
++						port_where = PORT_AT_TITLE;  // until the level's start saves (doNotSaveBackup: it doesn't)
+ 						break;
+ 
+ 					case 'L':  // Play level.

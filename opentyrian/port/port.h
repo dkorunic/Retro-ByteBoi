@@ -38,6 +38,15 @@ FILE *port_save_create(const char *name);
 bool port_save_commit(FILE *f, const char *name);
 void port_save_recover(const char *name);
 
+// resume.c: a game in progress kept across a power-off. Where the game is (set in the game's code, patch 06): in a level or
+// at the Game Menu, a power-off stores it (port_resume_store, from port_game_loop), and the next start loads it, once
+// (port_resume_take: the save slot, or 0)
+enum { PORT_AT_TITLE, PORT_AT_MENU, PORT_IN_LEVEL };
+extern int port_where;
+bool port_game_in_progress(void);
+bool port_resume_store(void);
+int port_resume_take(void);
+
 // Provided by port/ for the platform: after blocking for a while (its own menus), so the game doesn't catch up on
 // the time it missed
 void port_skip_time(void);
