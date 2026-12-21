@@ -1,0 +1,16 @@
+Retro-ByteBoi: a power-off with the menu open in a level stores the game, as from PlayLoop (port_game_loop
+in the main menu's wait loop). The menu blocks PlayLoop, and it is Wolf's only pause: open it, put the ByteBoi
+down, and auto-sleep went without the resume after 15 s. The menu's own Save Game saves from here too, so the
+state is whole; only the main menu, not the Load Game one, whose failed load leaves a half-loaded game.
+
+--- a/src/wl_menu.cpp
++++ b/src/wl_menu.cpp
+@@ -3751,6 +3751,8 @@
+         else SDL_Delay(5);
+ 
+         CheckPause ();
++        if (items == MainMenu)
++            port_game_loop ();      // a power-off in the menu opened from a level: stored as from PlayLoop
+ 
+         //
+         // SEE IF ANY KEYS ARE PRESSED FOR INITIAL CHAR FINDING

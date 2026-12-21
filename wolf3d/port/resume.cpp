@@ -49,8 +49,9 @@ void port_where(char *text, size_t size)
         snprintf(text, size, "map=-1");
 }
 
-// In a level, played: PlayLoop sets ex_stillplaying and leaves on any other. A menu opened from the level blocks
-// PlayLoop with this still true: the power-off then waits for a frame that doesn't come, and goes without (games/common)
+// In a level, played: PlayLoop sets ex_stillplaying and leaves on any other. The main menu opened from the level
+// blocks PlayLoop with this still true: its wait loop calls port_game_loop too (patch 09); a submenu's doesn't, and
+// there the power-off waits games/common's 15 s for one, then goes without
 bool port_game_in_progress(void)
 {
     return ingame && !demoplayback && playstate == ex_stillplaying && *configdir;
@@ -68,8 +69,11 @@ bool port_resume_store(void)
 }
 
 // At DemoLoop's start: true with a stored game loaded (loadedgame set), for DemoLoop's GameLoop
+static bool config_read; // InitGame's ReadConfig ran: until then the settings are zeros (sound off), not the user's
+
 bool port_game_start(void)
 {
+    config_read = true;
     if (buttonscan[bt_nextweapon] == sc_None) // the settings' own binding stays
         buttonscan[bt_nextweapon] = KEY_NEXT_WEAPON;
     if (!*configdir)
@@ -104,9 +108,10 @@ bool port_game_start(void)
     return ok;
 }
 
-// Power-off, auto-sleep and retro-go's Quit: the settings (upstream writes them at its own Quit only)
+// Power-off, auto-sleep and retro-go's Quit: the settings (upstream writes them at its own Quit only, and not on
+// an error); not before they were read (a set that fails its check quits from InitGame)
 void port_write_config(void)
 {
-    if (*configdir)
+    if (*configdir && config_read)
         WriteConfig();
 }

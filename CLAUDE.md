@@ -41,7 +41,7 @@ celeste/tools/make_data.sh <dir>      # <dir>/roms/celeste + celeste-data.zip: c
 celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, held keys, play, pause, power/resume, stale resume, cut saves, 120 min soak
 celeste/tools/make_launcher_images.py # redraws celeste/launcher/*.png, the Celeste tab (our own art)
 wolf3d/tools/make_data.sh <dir>       # <dir>/roms/wolf3d + wolf3d-shareware.zip: id's 1.4 shareware (curl, 7z; SHA-256 checked)
-wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, held keys, next weapon, save/load, cut saves, game over, power/resume, stale/other-set resume, 120 min soak
+wolf3d/tools/smoke_test.sh            # PC, ASan/UBSan (g++-multilib), ~8 min: title, no data, demo, heap, play, PC speaker, settings kept on a failed start, held keys, next weapon, save/load, cut saves, game over, power/resume (in a level, in its menu), stale/other-set resume, 120 min soak
 wolf3d/tools/make_launcher_images.py  # redraws wolf3d/launcher/*.png, the Wolfenstein 3D tab (our own art)
 tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
@@ -434,18 +434,20 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   copied to `port_framebuffer` at `SDL_UpdateTexture`, one audio stream pulled by the platform, its mutex
   `port_audio_lock`; `port/input.c`: key events, C Space+Return, C+A KEYD_MWHEELDOWN, C+B Escape, a virtual key's
   held sources ignored); `port/opl3.c` puts Nuked OPL3's interface on prboom-go's dbopl (src/opl3 left out). main.c:
-  `--datadir`, `--game <the launcher file's extension>`, `--configdir saves/wolf3d`, `--res 320 200`, `--samplerate
+  `--datadir <the launcher file's folder>`, `--game <its extension>`, `--configdir saves/wolf3d`, `--res 320 200`, `--samplerate
   22050`; `check_rom_file` (games/common: the launcher's file is the data check, else VSWAP.WL1); the shutdown writes
-  the settings (`port_write_config`). Patches: 01 `--datadir`, 02 digitized sounds mixed in place (the up-front S16
+  the settings (`port_write_config`), once read (`port_game_start`: a set failing its check quits from InitGame, and
+  the zeros it wrote turned the sound off). Patches: 01 `--datadir`, 02 digitized sounds mixed in place (the up-front S16
   stereo copy was 1.86 MB), 03 power-safe savegames, 04 resume hooks (`port_game_loop` atop PlayLoop's frame,
   `port_game_start` atop DemoLoop: loads, binds next weapon), 05 `SD_StopSound` before `CA_LoadAllSounds` frees the
   AdLib chunks (the mixer read a freed one), 06 PC speaker data at the file's offset 6 (PCSound's padding put it at
   8: 2 bytes past every sound), under the audio lock, 07 Save Game off when the menu opens out of a game (a lost
-  game's save: weapon -1, a NULL latch), 08 signon pictures const (125 KB of `.data` in internal DRAM). Resume
+  game's save: weapon -1, a NULL latch), 08 signon pictures const (125 KB of `.data` in internal DRAM), 09 `port_game_loop` in the main menu's wait loop
+  (the menu blocks PlayLoop and is Wolf's only pause). Resume
   (`port/resume.cpp`): magic + FNV-1a over `port_build_id()` and `extension`, then `SaveTheGame`; read whole, removed,
   loaded from memory (`fmemopen`: FatFs frees a removed open file's clusters); in progress = `ingame &&
-  !demoplayback && playstate == ex_stillplaying` (true in a menu opened from the level, which blocks PlayLoop: the
-  power-off waits 15 s, then goes without). The signon's "Press a key" waits forever (esp-emu's run ends there).
+  !demoplayback && playstate == ex_stillplaying` (true in a menu opened from the level, which blocks PlayLoop: patch 09
+  stores from the main menu; in a submenu the power-off waits 15 s, then goes without; the PC harness too). The signon's "Press a key" waits forever (esp-emu's run ends there).
   Statics to PSRAM, wl_draw.cpp's code to IRAM (`noflash_text`, 14 KB; IRAM 37 KB left), main task 24 KB (guessed:
   esp-emu only reaches the signon; the PC's frames are under 16 KB). PC: Celeste's harness in C++; the soak's runs
   print their seeds (the game's Quit is in reach: many short runs). E1L1's first shot brings the guard behind the

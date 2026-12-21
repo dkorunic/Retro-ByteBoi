@@ -133,9 +133,10 @@ file of another build refused, and both power cuts on it.
 Wolfenstein 3D's smoke test likewise (`wolf3d/tools/pc/pc_platform.c`, the shareware `wolf3d/tools/make_data.sh`
 writes into `build/wolf3d-data`; C++ built 32-bit, so `g++-multilib`): the stack frames, the title past the
 signon's key and its music, no data (upstream's message), the attract demo and the memory it uses, the shareware
-picked beside an incomplete second set, a new game walked and fired in, the PC speaker's sounds, the menu kept open
+picked beside an incomplete second set, a new game walked and fired in, the PC speaker's sounds, the settings left alone by a start that fails (the harness
+writes them at every exit, as the device's shutdown), the menu kept open
 by C left held from C+B, C held into the level opening no door, the next weapon, a save loaded back, both power cuts
-on it, no Save Game after a lost game, the power-off resumed once (none at the title) and resume files of another
+on it, no Save Game after a lost game, the power-off resumed once (none at the title), one with the menu open resumed too, and resume files of another
 build or another data set refused.
 
 The smoke tests end with a soak: 2 hours of game time (`SOAK_MINUTES`; Doom's for each IWAD) of the ByteBoi's
@@ -162,7 +163,7 @@ v2.0 (SPI) up to its title and music; and eight on the more-games image: its lau
 used with the main image (its `boot.json` naming Duke, which isn't there: the launcher must stay up, without Duke's
 tab, with Tyrian's), OpenTyrian with Tyrian's data as a v2.6 up to its title, music and then its demo (a level: the
 run is 150 s longer, the title waits 30 s), OpenTyrian without its data as a v2.0 (it says so), Celeste with its
-data as a v2.0 up to its title and music, Celeste without its data as a v2.6, Wolfenstein 3D's shareware as a v2.0
+data as a v2.0 up to its title and music, Celeste without its data as a v2.6, Wolfenstein 3D's shareware (in a folder of its own) as a v2.0
 up to its signon (which waits for a key), Wolfenstein 3D without its data as a v2.6, and Doom from that image's
 partition as a v2.0; the more-games launcher run also opens on Wolfenstein 3D's tab, whose 10 files must make one
 entry. Every card's `retro-go/cache/clock.bin` sets mid-June (esp-emu's clock has the host's

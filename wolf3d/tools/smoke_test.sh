@@ -11,6 +11,7 @@
 #   two-sets      --game wl1 beside an incomplete second set (a lone VSWAP.WL6): the shareware plays
 #   play          a new game from the menu: in E1L1, walking moves, firing makes sound
 #   pc-speaker    the sound effects switched to the PC speaker play (patch 06)
+#   config-kept   a start that fails before the settings are read leaves them (the shutdown writes them)
 #   menu-kept     C+B opens the menu in the level, B let go first: the C still held selects nothing
 #   held-across   C held from the menu into the level opens no door
 #   next-weapon   C+A changes the weapon
@@ -20,6 +21,7 @@
 #   game-over     after the last life is lost the title's menu saves nothing (patch 07)
 #   power         a power-off in a level resumes there once at the next start (port/resume.cpp); the start after
 #                 it shows the title; at the title nothing is stored
+#   power-menu    a power-off with the menu open in the level (its pause) stores the game too (patch 09)
 #   resume-stale  a resume file of another build (its version word): refused, the title
 #   resume-other  a resume stored with another set (wl6's version word), the next start the shareware: refused
 #   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
@@ -128,6 +130,15 @@ run "$START 490 4:C 70 4:DOWN 10 4:C 70 4:DOWN 10 4:C 140 state:pc 4:DOWN 10 4:C
 sanitizer_clean || { tail -20 "$LOG" >&2; fail "pc-speaker: a sanitizer report"; }
 echo "ok   pc-speaker: a sound played"
 
+# A start that fails (the decoy set asked for: upstream's Quit, before the settings are read) leaves the settings
+# alone: the device's shutdown writes them, the harness at its exit likewise (here: sound effects on the PC speaker)
+run "$START 490 4:C 70 4:DOWN 10 4:C 70 4:DOWN 10 4:C 140 end"
+cp "$RUN"/save/*.cfg "$RUN/cfg-set"
+if session "70 end" 60 "$RUN/two" --game wl6; then fail "config-kept: the incomplete set started"; fi
+cmp -s "$RUN"/save/*.cfg "$RUN/cfg-set" || fail "config-kept: a failed start rewrote the settings"
+rm "$RUN"/save/*.cfg
+echo "ok   config-kept: a failed start left the settings"
+
 # MENU (C+B: Escape) opens the menu in the level; B let go first: the C still held doesn't select its "Back to Game"
 run "$NEW_GAME 4:MENU 70 state:menu end"
 run "$NEW_GAME 10:MENU 40:C 70 state:kept end"
@@ -200,6 +211,15 @@ run "$START 490 state:after end"
 run "$START 490 power"
 grep -q "RESUME none" "$LOG" || fail "power: stored at the title"
 echo "ok   power: resumed once where it was, nothing stored at the title"
+
+# A power-off with the menu open in the level (Wolf's pause; auto-sleep's usual case): stored, resumed in the level
+: >"$LOG"
+run "$NEW_GAME 10:UP state:paused 4:MENU 70 power"
+grep -q "RESUME stored" "$LOG" || fail "power-menu: nothing stored with the menu open"
+run "$RESUMED"
+[ "$(field resumed map)" = 0 ] && [ "$(field resumed x)" = "$(field paused x)" ] ||
+	fail "power-menu: resumed at map $(field resumed map) x $(field resumed x), powered off at x $(field paused x)"
+echo "ok   power-menu: stored from the menu, resumed in the level"
 
 # A resume file of another build (its version word, after the 4-byte magic): refused, removed, the title
 cp "$RUN/resume.good" "$RESUME"

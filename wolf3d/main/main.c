@@ -30,12 +30,19 @@ const char *port_build_id(void)
 
 static int wolf3d_app_main(int argc, char **argv)
 {
-    static char game[8];
+    static char game[8], dir[RG_PATH_MAX];
     static char *args[16] = {"wolf3d", "--datadir", DATA_DIR, "--configdir", SAVE_DIR, "--res", "320", "200",
                              "--samplerate", "22050"};
     int n = 10;
     const char *rom = rg_system_get_app()->romPath;
     const char *ext = rom && *rom ? rg_extension(rom) : NULL;
+    const char *slash = rom ? strrchr(rom, '/') : NULL;
+    if (slash && slash - rom < (ptrdiff_t)sizeof(dir)) // the launcher's file's folder: a set copied whole is a subfolder
+    {
+        memcpy(dir, rom, slash - rom);
+        dir[slash - rom] = 0;
+        args[2] = dir;
+    }
     if (ext && *ext && strlen(ext) < sizeof(game))
     {
         for (int i = 0; ext[i]; i++)
