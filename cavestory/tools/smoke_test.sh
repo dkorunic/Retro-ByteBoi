@@ -8,12 +8,27 @@
 #   stages        a new game: through the intro to Start Point, up to its door and into First Cave; its star
 #                 blocks' room (pinned)
 #   heap          twelve stages (the harness's stage:N steps) after First Cave: the memory in use under 2.5 MB
+#   play          in Start Point with the Polar Star (the console's giveweapon): A jumps, B fires (its sound)
+#   c-combo       C+Right the next weapon, no inventory; C tapped alone the inventory
+#   menu-kept     C+B (MENU) pauses, B let go first: the C still held does nothing; A resumes (patch 06's keys)
+#   save-load     Start Point's save point writes profile.dat in the save directory; the title's Load lands there
+#   cut-bak       a power cut between a save's renames (only profile.dat.bak): the save loads (patch 07)
+#   cut-tmp       a cut while writing (a partial profile.dat.tmp beside it): the save loads, the .tmp unread
+#   power         a power-off in a stage resumes there once at the next start (port/resume.cpp); the start after
+#                 it plays the intro; at the title nothing is stored
+#   power-menu    a power-off with the pause screen up stores the game too
+#   resume-stale  a resume file of another build (its version word): refused, the intro
+#   resume-cut    a resume file cut short: refused, the intro
+#   soak          SOAK_MINUTES (120) of game time of the buttons at random, seeded by SOAK_SEED (by default the
+#                 time, printed: SOAK_SEED=<n> repeats a run); a run that ends early is followed by the rest
 # UNSIGNED_CHAR=1 builds with -funsigned-char, as the ESP32's char: the same screens.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/../build"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 VARIANT=asan
+SOAK_MINUTES=${SOAK_MINUTES:-120}
+SOAK_SEED=${SOAK_SEED:-$(date +%s)}
 [ -z "$UNSIGNED_CHAR" ] || VARIANT=asan-uchar
 sh "$ROOT/tools/make_data.sh" "$B/cavestory-data" >/dev/null
 DATA="$B/cavestory-data/roms/cavestory"
@@ -92,3 +107,112 @@ run "$NEW_GAME $START_DOOR $STAGES state:heap end"
 heap=$(field heap heap)
 [ "$heap" -lt 2621440 ] || fail "heap: $heap bytes in use after twelve stages, over 2.5 MB"
 echo "ok   heap: $heap bytes in use after twelve stages"
+
+# In Start Point with the Polar Star (the console's giveweapon 2): A jumps; B fires (the same run without B mixes
+# other sound)
+IN="$NEW_GAME console:giveweapon_2 2"
+run "$IN state:in 10:A state:jump 4:B 30 state:fire end"
+[ "$(field in stage)" = 13 ] && [ "$(field in weapon)" = 2 ] || fail "play: not in Start Point with the Polar Star"
+[ "$(field jump y)" != "$(field in y)" ] || fail "play: A didn't jump"
+run "$IN state:in 10:A state:jump 4 30 state:nofire end"
+[ "$(field fire sound)" != "$(field nofire sound)" ] || fail "play: B made no sound"
+sanitizer_clean || { tail -20 "$LOG" >&2; fail "play: a sanitizer report"; }
+echo "ok   play: jumped, fired"
+
+# Two weapons (the Polar Star the current one): C+Right the next, in the stage; C tapped alone the inventory (mode 2)
+run "$NEW_GAME console:giveweapon_3 console:giveweapon_2 2 state:w0 4:C+RIGHT 20 state:w1 4:C 30 state:inv end"
+[ "$(field w1 weapon)" != "$(field w0 weapon)" ] || fail "c-combo: C+Right kept weapon $(field w0 weapon)"
+[ "$(field w1 mode)" = 1 ] || fail "c-combo: C+Right left the stage (mode $(field w1 mode))"
+[ "$(field inv mode)" = 2 ] || fail "c-combo: C tapped: mode $(field inv mode), not the inventory's 2"
+echo "ok   c-combo: next weapon, inventory"
+
+# MENU (C+B: Escape) pauses (paused: GP_PAUSED, 8); B let go first: the C still held does nothing (no inventory, no resume); A resumes
+run "$NEW_GAME 10:MENU 30:C 20 state:kept 4:A 20 state:resumed end"
+[ "$(field kept paused)" = 8 ] && [ "$(field kept mode)" = 1 ] || fail "menu-kept: paused $(field kept paused), mode $(field kept mode)"
+[ "$(field resumed paused)" = 0 ] && [ "$(field resumed mode)" = 1 ] || fail "menu-kept: A didn't resume"
+echo "ok   menu-kept: the C held from C+B ignored, A resumed"
+
+# Start Point's save point (right, a jump onto its ledge, DOWN): "Do you want to save?" yes, slot 1. From the title
+# (A skips the intro; with a save its cursor starts on Load): Load, slot 1
+SAVES="$RUN/save"
+PROFILE="$SAVES/profile.dat"
+SAVE="20:RIGHT 20:A+RIGHT 30 4:DOWN 60 4:A 60 4:A 60 4:A 100"
+LOAD="100 4:A 100 4:A 60 4:A 100"
+run "$NEW_GAME $SAVE state:saved end"
+[ -f "$PROFILE" ] || fail "save-load: no profile.dat in the save directory"
+run "$LOAD state:loaded end"
+[ "$(field loaded stage)" = 13 ] && [ "$(field loaded x)" = "$(field saved x)" ] ||
+	fail "save-load: loaded stage $(field loaded stage) x $(field loaded x), saved at x $(field saved x)"
+ls "$SAVES" | grep -q '\.tmp$\|\.bak$' && fail "save-load: a .tmp or .bak left: $(ls "$SAVES")"
+echo "ok   save-load: back where it was saved"
+
+cp "$PROFILE" "$RUN/profile.good"
+mv "$PROFILE" "$PROFILE.bak"
+run "$LOAD state:loaded-bak end"
+[ "$(field loaded-bak stage)" = 13 ] && [ "$(field loaded-bak x)" = "$(field saved x)" ] ||
+	fail "cut-bak: the save after a cut between renames didn't load"
+cmp -s "$PROFILE" "$RUN/profile.good" || fail "cut-bak: profile.dat not put back"
+echo "ok   cut-bak: put back and loaded"
+head -c 100 "$PROFILE" >"$PROFILE.tmp"
+run "$LOAD state:loaded-tmp end"
+[ "$(field loaded-tmp stage)" = 13 ] && [ "$(field loaded-tmp x)" = "$(field saved x)" ] ||
+	fail "cut-tmp: the save beside a partial .tmp didn't load"
+echo "ok   cut-tmp: the partial .tmp left unread"
+rm -f "$PROFILE.tmp"
+
+# A power-off in a stage: the next start resumes there, once; the start after plays the intro; at the title
+# nothing is stored
+RESUME="$SAVES/resume.dat"
+run "$NEW_GAME 20:RIGHT 30 power"
+grep -q "RESUME stored" "$LOG" || fail "power: nothing stored in the stage"
+[ -f "$RESUME" ] || fail "power: no resume.dat"
+cp "$RESUME" "$RUN/resume.good"
+run "2 state:resumed end"
+[ "$(field resumed stage)" = "$(field power stage)" ] && [ "$(field resumed x)" = "$(field power x)" ] &&
+	[ "$(field resumed y)" = "$(field power y)" ] ||
+	fail "power: resumed at stage $(field resumed stage) $(field resumed x),$(field resumed y), off at $(field power stage) $(field power x),$(field power y)"
+[ -f "$RESUME" ] && fail "power: resume.dat still there once resumed"
+run "2 state:after end"
+[ "$(field after mode)" = 6 ] || fail "power: the start after the resume: mode $(field after mode), not the intro's 6"
+: >"$LOG"
+run "550 power"
+grep -q "RESUME none" "$LOG" || fail "power: stored at the title"
+echo "ok   power: resumed once where it was, nothing stored at the title"
+
+# A power-off with the pause screen up (auto-sleep's usual case): stored, resumed in the stage
+: >"$LOG"
+run "$NEW_GAME 20:RIGHT 30 4:MENU 20 power"
+grep -q "RESUME stored" "$LOG" || fail "power-menu: nothing stored while paused"
+run "2 state:resumed end"
+[ "$(field resumed stage)" = "$(field power stage)" ] && [ "$(field resumed x)" = "$(field power x)" ] ||
+	fail "power-menu: resumed at stage $(field resumed stage) x $(field resumed x), off at x $(field power x)"
+echo "ok   power-menu: stored while paused, resumed in the stage"
+
+# A resume file of another build (its version word, after the 4-byte magic), and one cut short: refused, removed,
+# the intro
+cp "$RUN/resume.good" "$RESUME"
+printf '\377\377\377\377' | dd of="$RESUME" bs=1 seek=4 conv=notrunc 2>/dev/null
+run "2 state:stale end"
+[ "$(field stale mode)" = 6 ] || fail "resume-stale: mode $(field stale mode), not the intro's"
+[ -f "$RESUME" ] && fail "resume-stale: resume.dat left"
+grep -q "Resume: refused" "$RUN/stdout" || fail "resume-stale: not refused"
+echo "ok   resume-stale: refused"
+head -c $(($(wc -c <"$RUN/resume.good") / 2)) "$RUN/resume.good" >"$RESUME"
+run "2 state:cut end"
+[ "$(field cut mode)" = 6 ] || fail "resume-cut: mode $(field cut mode), not the intro's"
+echo "ok   resume-cut: refused"
+sanitizer_clean || { tail -20 "$LOG" >&2; fail "a sanitizer report"; }
+
+# The soak: random buttons from the start. A run that ends early (a crash ends the test) is followed by the rest
+echo "soak: $SOAK_MINUTES minutes of game time, SOAK_SEED=$SOAK_SEED"
+left=$((SOAK_MINUTES * 60 * 50)) seed=$SOAK_SEED
+while [ $left -gt 0 ]; do
+	: >"$LOG"
+	echo "  random:$left:$seed"
+	run "random:$left:$seed state:soak end" $((left / 50 + 600))
+	ms=$(field soak clock)
+	[ -n "$ms" ] || ms=$(field exit clock)
+	left=$((left - ms * 50 / 1000 - 1)) seed=$((seed + 1))
+done
+echo "ok   soak"
+echo "smoke test passed"

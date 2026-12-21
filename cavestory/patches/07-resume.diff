@@ -1,0 +1,225 @@
+Retro-ByteBoi: a game kept across a power-off (port/resume.cpp). run_tick calls port_game_loop first, where the
+game is whole between ticks: a power-off stores it there (the platform's). At the start a stored game, taken
+(port_resume_take: read, removed, checked), is loaded as the title's Load loads a save (port_resume_load, in
+LOAD_GAME's place). A profile is read and written on an open file from its position (profile_read/profile_write;
+profile_load/profile_save open the file): the stored one follows resume.dat's header. profile_read refuses a
+profile cut short in its flags (they were read as EOF's bits).
+
+--- a/main.cpp
++++ b/main.cpp
+@@ -4,6 +4,7 @@
+ #include <unistd.h>
+ #include "graphics/safemode.h"
+ #include "main.fdh"
++#include "port.h"
+ 
+ const char *data_dir = "data";
+ const char *stage_dir = "data/Stage";
+@@ -91,7 +92,9 @@
+ 		//game.switchstage.mapno = LOAD_GAME;
+ 		//game.pause(GP_OPTIONS);
+ 		
+-		if (settings->skip_intro && file_exists(GetProfileName(settings->last_save_slot)))
++		if (port_resume_take())		// a game a power-off stored (port/resume.cpp): loaded as a save
++			game.switchstage.mapno = LOAD_GAME;
++		else if (settings->skip_intro && file_exists(GetProfileName(settings->last_save_slot)))
+ 			game.switchstage.mapno = LOAD_GAME;
+ 		else
+ 			game.setmode(GM_INTRO);
+@@ -130,7 +133,7 @@
+ 				freshstart = true;
+ 			
+ 			stat("= Loading game =");
+-			if (game_load(settings->last_save_slot))
++			if (port_resume_taken() ? port_resume_load() : game_load(settings->last_save_slot))
+ 			{
+ 				fatal("savefile error");
+ 				goto ingame_error;
+@@ -258,6 +261,7 @@
+ static bool last_framekey = false;
+ static int frameskip = 0;
+ 
++	port_game_loop();	// the game whole between ticks: a power-off stores it from here (port/resume.cpp)
+ 	input_poll();
+ 	
+ 	// input handling for a few global things
+--- a/profile.cpp
++++ b/profile.cpp
+@@ -16,7 +16,6 @@
+ // load savefile #num into the given Profile structure.
+ bool profile_load(const char *pfname, Profile *file)
+ {
+-int i, curweaponslot;
+ FILE *fp;
+ 
+ 	stat("Loading profile from %s...", pfname);
+@@ -29,10 +28,21 @@
+ 		return 1;
+ 	}
+ 	
++	bool error = profile_read(fp, file);
++	fclose(fp);
++	return error;
++}
++
++// a profile from fp, which starts at fp's position (port/resume.cpp's follows its header); 1 if it isn't whole
++bool profile_read(FILE *fp, Profile *file)
++{
++int i, curweaponslot;
++long base = ftell(fp);
++
++	memset(file, 0, sizeof(Profile));
+ 	if (!fverifystring(fp, "Do041220"))
+ 	{
+-		staterr("profile_load: invalid savegame format: '%s'", pfname);
+-		fclose(fp);
++		staterr("profile_load: invalid savegame format");
+ 		return 1;
+ 	}
+ 	
+@@ -53,7 +63,7 @@
+ 	file->equipmask = fgetl(fp);	// equipped items
+ 	
+ 	// load weapons
+-	fseek(fp, PF_WEAPONS_OFFS, SEEK_SET);
++	fseek(fp, base + PF_WEAPONS_OFFS, SEEK_SET);
+ 	for(i=0;i<MAX_WPN_SLOTS;i++)
+ 	{
+ 		int type = fgetl(fp);
+@@ -78,7 +88,7 @@
+ 	
+ 	// load inventory
+ 	file->ninventory = 0;
+-	fseek(fp, PF_INVENTORY_OFFS, SEEK_SET);
++	fseek(fp, base + PF_INVENTORY_OFFS, SEEK_SET);
+ 	for(i=0;i<MAX_INVENTORY;i++)
+ 	{
+ 		int item = fgetl(fp);
+@@ -89,7 +99,7 @@
+ 	
+ 	// load teleporter slots
+ 	file->num_teleslots = 0;
+-	fseek(fp, PF_TELEPORTER_OFFS, SEEK_SET);
++	fseek(fp, base + PF_TELEPORTER_OFFS, SEEK_SET);
+ 	for(i=0;i<NUM_TELEPORTER_SLOTS;i++)
+ 	{
+ 		int slotno = fgetl(fp);
+@@ -102,11 +112,10 @@
+ 	}
+ 	
+ 	// load flags
+-	fseek(fp, PF_FLAGS_OFFS, SEEK_SET);
++	fseek(fp, base + PF_FLAGS_OFFS, SEEK_SET);
+ 	if (!fverifystring(fp, "FLAG"))
+ 	{
+ 		staterr("profile_load: missing 'FLAG' marker");
+-		fclose(fp);
+ 		return 1;
+ 	}
+ 	
+@@ -116,7 +125,11 @@
+ 		file->flags[i] = fbooleanread(fp);
+ 	}
+ 	
+-	fclose(fp);
++	if (feof(fp) || ferror(fp))
++	{
++		staterr("profile_load: cut short");
++		return 1;
++	}
+ 	return 0;
+ }
+ 
+@@ -137,6 +150,21 @@
+ 		return 1;
+ 	}
+ 	
++	profile_write(fp, file);
++	if (!port_save_commit(fp, path, !ferror(fp)))
++	{
++		staterr("profile_save: failed writing %s", pfname);
++		return 1;
++	}
++	return 0;
++}
++
++// a profile to fp, from fp's position (port/resume.cpp's after its header)
++void profile_write(FILE *fp, Profile *file)
++{
++int i;
++long base = ftell(fp);
++
+ 	fputstringnonull("Do041220", fp);
+ 	
+ 	fputl(file->stage, fp);
+@@ -150,11 +178,11 @@
+ 	fputi(file->num_whimstars, fp);
+ 	fputi(file->hp, fp);
+ 	
+-	fseek(fp, 0x2C, SEEK_SET);
++	fseek(fp, base + 0x2C, SEEK_SET);
+ 	fputi(file->equipmask, fp);
+ 	
+ 	// save weapons
+-	fseek(fp, PF_WEAPONS_OFFS, SEEK_SET);
++	fseek(fp, base + PF_WEAPONS_OFFS, SEEK_SET);
+ 	int slotno = 0, curweaponslot = 0;
+ 	
+ 	for(i=0;i<WPN_COUNT;i++)
+@@ -179,11 +207,11 @@
+ 		fputl(0, fp);	// 0-type weapon: terminator
+ 	
+ 	// go back and save slot no of current weapon
+-	fseek(fp, PF_CURWEAPON_OFFS, SEEK_SET);
++	fseek(fp, base + PF_CURWEAPON_OFFS, SEEK_SET);
+ 	fputl(curweaponslot, fp);
+ 	
+ 	// save inventory
+-	fseek(fp, PF_INVENTORY_OFFS, SEEK_SET);
++	fseek(fp, base + PF_INVENTORY_OFFS, SEEK_SET);
+ 	for(i=0;i<file->ninventory;i++)
+ 	{
+ 		fputl(file->inventory[i], fp);
+@@ -192,7 +220,7 @@
+ 	fputl(0, fp);
+ 	
+ 	// write teleporter slots
+-	fseek(fp, PF_TELEPORTER_OFFS, SEEK_SET);
++	fseek(fp, base + PF_TELEPORTER_OFFS, SEEK_SET);
+ 	for(i=0;i<MAX_TELE_SLOTS;i++)
+ 	{
+ 		if (i < file->num_teleslots)
+@@ -208,7 +236,7 @@
+ 	}
+ 	
+ 	// write flags
+-	fseek(fp, PF_FLAGS_OFFS, SEEK_SET);
++	fseek(fp, base + PF_FLAGS_OFFS, SEEK_SET);
+ 	fputstringnonull("FLAG", fp);
+ 	
+ 	fresetboolean();
+@@ -218,13 +246,6 @@
+ 	}
+ 	
+ 	fbooleanflush(fp);
+-	
+-	if (!port_save_commit(fp, path, !ferror(fp)))
+-	{
+-		staterr("profile_save: failed writing %s", pfname);
+-		return 1;
+-	}
+-	return 0;
+ }
+ 
+ 
+--- a/profile.fdh
++++ b/profile.fdh
+@@ -6,6 +6,8 @@
+ //--------------------[referenced from profile.cpp]------------------//
+ bool profile_load(const char *pfname, Profile *file);
+ bool profile_save(const char *pfname, Profile *file);
++bool profile_read(FILE *fp, Profile *file);
++void profile_write(FILE *fp, Profile *file);
+ const char *GetProfileName(int num);
+ bool ProfileExists(int num);
+ bool AnyProfileExists();

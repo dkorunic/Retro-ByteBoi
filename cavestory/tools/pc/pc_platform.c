@@ -5,11 +5,13 @@
 // The script: steps separated by spaces, timed on the virtual clock in ticks of 1/50 s (the game's):
 //   N            N frames, no button          N:KEYS   N frames holding KEYS (A, B, C, UP, DOWN, LEFT, RIGHT,
 //   shot:NAME    writes the frame to NAME.ppm          SELECT, MENU, OPTION, joined by +; C is START)
-//   random:N:SEED  N ticks of the buttons at random, seeded (the soak): new ones every 10 ticks
+//   random:N:SEED  N ticks of the buttons at random, seeded (the soak): new ones every 10 ticks; every 2 minutes of
+//                play another stage (port_switch_stage at tile 16, 16, as the console's warp)
 //   state:NAME   prints a STATE line named NAME: frames shown, the shown frame's CRC-32, audio samples mixed that
 //                weren't 0, the clock in ms, the CRC-32 of the sound mixed, the bytes allocated, and the game
 //                (port_where: the mode, stage=-1 out of play)
 //   stage:N:X:Y  leaves the stage for stage N, the player at tile X, Y (port_switch_stage: in play only)
+//   console:CMD  runs CMD (_ for a space) in NXEngine's debug console (port_console): console:giveweapon_2
 //   end          prints a STATE line and exits 0 (the game's own exit is exit 0 too, with a STATE line named exit)
 //   power        a power-off: at the next frame (port_game_loop) in a game in progress, else at once, prints a STATE
 //                line named power, stores the game to resume (port/resume.cpp), prints "RESUME stored" or "RESUME
@@ -39,7 +41,8 @@ static bool ended, power_due;
 static int64_t power_at; // when the power step came: games/common waits 15 s for a frame to store from
 static uint32_t sound_crc;
 static uint32_t random_state; // random:'s generator (xorshift32), 0 when not in a random step
-static int64_t random_next_us;
+static int64_t random_next_us, random_hop_us;
+#define HOP_US (120 * 1000000LL) // random: a stage of the game's every 2 min of play (Doom's soak: a map)
 #define FRAME_US (1000000 / 50) // a tick
 
 uint16_t *port_framebuffer(void) { return frame; }
@@ -238,13 +241,22 @@ static void next_step(void)
             sscanf(step + 6, "%d:%d:%d", &n, &x, &y);
             port_switch_stage(n, x, y);
         }
+        else if (!strncmp(step, "console:", 8))
+        {
+            char command[64];
+            snprintf(command, sizeof(command), "%s", step + 8);
+            for (char *c = command; *c; c++)
+                if (*c == '_')
+                    *c = ' ';
+            port_console(command);
+        }
         else if (!strncmp(step, "random:", 7))
         {
             int frames = atoi(step + 7);
             const char *seed = strchr(step + 7, ':');
             random_state = (seed ? (uint32_t)strtoul(seed + 1, NULL, 10) : 1) * 2654435761u; // seeds n, n+1 apart
             random_state += !random_state; // never 0: xorshift's fixed point
-            random_next_us = clock_us;
+            random_next_us = clock_us, random_hop_us = clock_us + HOP_US;
             step_end = clock_us + (int64_t)frames * FRAME_US;
             if (frames > 0)
                 return;
@@ -283,6 +295,19 @@ uint32_t port_buttons(void)
     run_script();
     for (; random_state && random_next_us <= clock_us; random_next_us += 10 * FRAME_US)
         step_keys = random_keys();
+    if (random_state && clock_us >= random_hop_us && port_game_in_progress())
+    {
+        // The game's stages but Null (0), the intro's (72) and the credits' (74-78, 89, 93); warp's tile (16, 16)
+        static const uint8_t skip[] = {0, 72, 74, 75, 76, 77, 78, 89, 93};
+        int stage;
+        do
+        {
+            random_state ^= random_state << 13, random_state ^= random_state >> 17, random_state ^= random_state << 5;
+            stage = random_state % 95;
+        } while (memchr(skip, stage, sizeof(skip)));
+        port_switch_stage(stage, 16, 16);
+        random_hop_us = clock_us + HOP_US;
+    }
     // As the device's power_tick: nothing to store, off at once; no frame to store from in 15 s, off without
     if (power_due && (!port_game_in_progress() || clock_us - power_at > 15000000))
         power_off(false);

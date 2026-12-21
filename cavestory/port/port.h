@@ -58,11 +58,20 @@ const char *port_path(const char *name);
 // another build's file.
 bool port_game_in_progress(void);
 bool port_resume_store(void);
+// At the game's start (patch 07): take a stored game (read, removed, checked; true if there is one), then load it
+// in a save's place (port_resume_load: true on an error, as game_load)
+bool port_resume_take(void);
+bool port_resume_taken(void);
+bool port_resume_load(void);
 const char *port_build_id(void);
 // For the PC's STATE lines: where the game is (resume.cpp)
 void port_where(char *text, size_t size);
-// The PC's live heap after a debug stage switch (port_switch_stage: the stage, the player's tile)
+// NXEngine's pause screen is up (its keys: port/input.c)
+bool port_pause_screen(void);
+// The PC's live heap after a debug stage switch (port_switch_stage: the stage, the player's tile), and its debug
+// console commands (port_console: NXEngine's console.cpp, "giveweapon 2")
 void port_switch_stage(int stage, int x, int y);
+void port_console(const char *command);
 
 // Sound: the platform starts its output at PORT_AUDIO_RATE, then calls port_audio_mix() (port/sdl.c: the game's
 // audio callback) for each buffer, from its own thread; port_audio_lock (recursive) is SDL_LockAudio's.

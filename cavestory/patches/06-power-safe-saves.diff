@@ -1,0 +1,73 @@
+Retro-ByteBoi: profiles and settings survive a power cut while they're written (the ByteBoi's switch cuts the
+power at once): written to <name>.tmp and put in place whole (port/saves.c's port_save_create/commit; a failed
+write leaves the old file). A .bak left between the renames is put back by port/files.cpp's fileopen before a
+save file is read (profile_load, the title's and the save menu's checks, the settings).
+
+--- a/profile.cpp
++++ b/profile.cpp
+@@ -2,6 +2,7 @@
+ #include "nx.h"
+ #include "profile.h"
+ #include "profile.fdh"
++#include "port.h"
+ 
+ #define PF_WEAPONS_OFFS		0x38
+ #define PF_CURWEAPON_OFFS	0x24
+@@ -124,9 +125,12 @@
+ {
+ FILE *fp;
+ int i;
++char path[MAXPATHLEN];
+ 
+ 	//stat("Writing saved game to %s...", pfname);
+-	fp = fileopen(pfname, "wb");
++	// power-safe: to <path>.tmp, put in place whole (port/saves.c); fileopen's reads put a .bak back
++	snprintf(path, sizeof(path), "%s", port_path(pfname));
++	fp = port_save_create(path);
+ 	if (!fp)
+ 	{
+ 		staterr("profile_save: unable to open %s", pfname);
+@@ -215,7 +219,11 @@
+ 	
+ 	fbooleanflush(fp);
+ 	
+-	fclose(fp);
++	if (!port_save_commit(fp, path, !ferror(fp)))
++	{
++		staterr("profile_save: failed writing %s", pfname);
++		return 1;
++	}
+ 	return 0;
+ }
+ 
+--- a/settings.cpp
++++ b/settings.cpp
+@@ -7,6 +7,7 @@
+ #include "settings.h"
+ #include "replay.h"
+ #include "settings.fdh"
++#include "port.h"
+ 
+ const char *setfilename = "settings.dat";
+ const uint16_t SETTINGS_VERSION = 0x1602;		// serves as both a version and magic
+@@ -99,7 +100,9 @@
+ 		setfile = &normal_settings;
+ 	
+ 	stat("Writing settings...");
+-	fp = fileopen(setfilename, "wb");
++	char path[512];	// power-safe, as profile_save
++	snprintf(path, sizeof(path), "%s", port_path(setfilename));
++	fp = port_save_create(path);
+ 	if (!fp)
+ 	{
+ 		stat("Couldn't open file %s.", setfilename);
+@@ -112,7 +115,8 @@
+ 	setfile->version = SETTINGS_VERSION;
+ 	fwrite(setfile, sizeof(Settings), 1, fp);
+ 	
+-	fclose(fp);
++	if (!port_save_commit(fp, path, !ferror(fp)))
++		return 1;
+ 	return 0;
+ }
+ 

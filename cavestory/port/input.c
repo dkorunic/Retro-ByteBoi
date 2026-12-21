@@ -3,7 +3,9 @@
 //   D-pad: arrows (move, look up, interact down)   A: Z (jump; menus' choice)   B: X (fire; menus' back)
 //   C (START) tapped, alone: Q (inventory), sent as C goes up, held one tick
 //   C+Left / C+Right: A / S (previous / next weapon)   C+Down: W (map system)
-//   C+A (SELECT): S (next weapon)   C+B (MENU): Escape (NXEngine's pause: resume, options, quit)
+//   C+A (SELECT): S (next weapon)   C+B (MENU): Escape (NXEngine's pause screen)
+//   On the pause screen A, B and MENU: F1 (resume). Its others are left off: Escape quits the game (retro-go's
+//   menu, MENU held, quits), F2 resets to the title, losing the game since its save, F3 the options.
 // C+Up (OPTION) is retro-go's options: the platform takes it.
 #include "SDL/SDL.h"
 #include "port.h"
@@ -26,6 +28,7 @@ static uint32_t buttons_seen;
 static uint32_t ignored;     // a virtual key's sources still held once it goes up: not pressed until released
 static SDLKey sent[KEYS];    // the key each button's press sent (its release sends the same one up)
 static int c_alone, q_down;  // C pressed alone and nothing joined it yet; the inventory key down, up at the next poll
+static int round_open;       // the buttons read, their events not all taken: the game's poll loop runs until a 0
 
 static void push_key(Uint8 type, SDLKey key)
 {
@@ -40,8 +43,16 @@ static void push_key(Uint8 type, SDLKey key)
 
 int SDL_PollEvent(SDL_Event *event)
 {
+    // One read of the buttons a round, ended by a 0: input_poll loops until then, and a second read in the same
+    // round sent the inventory key's up with its down (no press seen)
+    if (!queue_count && round_open)
+    {
+        round_open = 0;
+        return 0;
+    }
     if (!queue_count)
     {
+        round_open = 1;
         uint32_t buttons = port_buttons();
         // A virtual key stands for its sources while they're down: C+B's B released first left C, an inventory in
         // the pause menu Escape had just opened (Duke's port/input.c likewise)
@@ -64,14 +75,17 @@ int SDL_PollEvent(SDL_Event *event)
         for (size_t i = 0; i < KEYS; i++)
             if ((buttons & ~buttons_seen) & keymap[i].button)
             {
-                sent[i] = buttons & PORT_KEY_START ? keymap[i].with_c : keymap[i].key;
+                if (port_pause_screen() && keymap[i].button & (PORT_KEY_A | PORT_KEY_B | PORT_KEY_MENU))
+                    sent[i] = SDLK_F1;
+                else
+                    sent[i] = buttons & PORT_KEY_START ? keymap[i].with_c : keymap[i].key;
                 c_alone = 0;
                 push_key(SDL_KEYDOWN, sent[i]);
             }
         buttons_seen = buttons;
     }
     if (!queue_count)
-        return 0;
+        return round_open = 0;
     if (event)
         *event = queue[queue_head];
     queue_head = (queue_head + 1) % (sizeof(queue) / sizeof(*queue));
