@@ -4,8 +4,9 @@
 `target/byteboi-2` target and applies `patches/*.diff` in name order without fuzz: a patch that no longer fits
 fails the build. Duke Nukem 3D's patches to the `chocolate_duke3D` submodule are in `duke3d/patches/`, applied the
 same way by `duke3d/tools/patch_duke.sh`, OpenTyrian's to its submodule in `opentyrian/patches/`, by
-`opentyrian/tools/patch_opentyrian.sh`, and ccleste's (Celeste) in `celeste/patches/`, by
-`celeste/tools/patch_celeste.sh`. Each patch's header says why it exists.
+`opentyrian/tools/patch_opentyrian.sh`, ccleste's (Celeste) in `celeste/patches/`, by
+`celeste/tools/patch_celeste.sh`, and Intenseflow's (Wolfenstein 3D) in `wolf3d/patches/`, by
+`wolf3d/tools/patch_wolf3d.sh`. Each patch's header says why it exists.
 
 ## retro-go and Doom (`patches/`)
 
@@ -103,6 +104,10 @@ same way by `duke3d/tools/patch_duke.sh`, OpenTyrian's to its submodule in `open
 - 53: OpenTyrian (`opentyrian/`) is an app rg_tool.py builds and a launcher tab, Tyrian, listing `roms/tyrian`'s
   `tyrian.exe` (the more-games image only: the tab shows where the app's partition is).
 - 54: Celeste (`celeste/`) likewise: an app and a launcher tab, Celeste, listing `roms/celeste`'s `celeste.p8`.
+- 55: Wolfenstein 3D (`wolf3d/`) likewise: an app and a launcher tab listing each data set's `VSWAP` file in
+  `roms/wolf3d` (`VSWAP.WL1`, `.WL3`, `.WL6`, `.SOD`, `.SDM`). A set's files all share its extension, so a tab's
+  list may name whole files (a name with a dot), and its field is 64 bytes (32 held 31 characters); the entries a
+  tab finds are logged.
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
@@ -209,3 +214,26 @@ the music is upstream's Ogg files converted to raw 16-bit (`celeste/tools/make_d
 from the card ahead of the mixer by a task of its own (games/common's `audio_read` hook: the sound task never
 waits for the card, a slow one drops the music out); the resume file holds the game's state, the camera, the
 music and the frame as shown, refused from another build (the state holds a pointer).
+
+## Wolfenstein 3D (`wolf3d/patches/`)
+
+The `wolf3d` app (more-games image) is Intenseflow (Fabian Greffrath's Wolf4SDL) on our platform layer
+(`wolf3d/port/`: the SDL3 calls it makes, its OPL3 on Doom's DOSBox synth, the buttons, the resume), on the shared
+ByteBoi platform (`games/common/`). Applied into `build/retro-go/wolf3d/upstream`:
+
+- The data's directory is an option (01: `--datadir`, searched first).
+- The digitized sounds play from the page file in place, stepped at the output rate (02: upstream converted them up
+  front to 16-bit stereo, 1.86 MB of the 4 MB of PSRAM for the shareware's).
+- Power-safe savegames (03: Doom's patch 16 scheme through `port/saves.c`; every read puts a `.bak` back first;
+  a save that can't be written is left out).
+- Resume (04): the game kept across a power-off, stored at the top of a frame and loaded before the title.
+- Bugs the PC smoke test's sanitizers found: a level start freed the AdLib sound the mixer was playing (05); the PC
+  speaker's sounds were read 2 bytes off their data (the struct's padding against the file's layout) and started
+  without the audio lock (06); Save Game stayed on after a lost game, and its save (no weapon) drew from a NULL
+  picture when loaded (07).
+- The signon pictures are const: in flash, not 125 KB of the ESP32's internal RAM (08).
+
+Outside the patches: the screen is upstream's 320x200 (`--res 320 200`), sound 22050 Hz; the buttons are key
+events (`port/input.c`: C sends Space and Return, C+A the mouse wheel's next weapon, bound at the start when
+unbound); the resume file is a savegame behind a version word (the build's and the data set's), refused from another
+build or set; the settings are written at a power-off too (upstream writes them at its own Quit).

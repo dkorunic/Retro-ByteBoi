@@ -53,8 +53,8 @@ breaks off.
 
 `retro-byteboi-more.bin` (releases, and the browser installer's second button) is another whole image for the
 same flash, instead of the one above: retro-go's launcher with native game ports in place of the emulators and
-Duke Nukem 3D. Today it holds the launcher, OpenTyrian, Celeste and Doom; Wolfenstein 3D and Cave Story are being
-ported (Doom stays if they leave room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
+Duke Nukem 3D. Today it holds the launcher, OpenTyrian, Celeste, Wolfenstein 3D and Doom; Cave Story is being
+ported (Doom stays if it leaves room). Flash it the same way (`write_flash 0x0 retro-byteboi-more.bin`); the same
 SD card works with both images, and switching back is flashing the other one.
 
 ## SD card
@@ -67,14 +67,15 @@ roms/doom/DOOM2.WAD       Doom II; also TNT.WAD, PLUTONIA.WAD, FREEDOOM1.WAD, PW
 roms/duke3d/DUKE3D.GRP    Duke Nukem 3D (shareware or full game); DUKE.RTS optional
 roms/tyrian/              Tyrian 2.1's files (the releases' tyrian-data.zip; the more-games image)
 roms/celeste/             Celeste's graphics, sounds and music (the releases' celeste-data.zip; the more-games image)
+roms/wolf3d/              Wolfenstein 3D's files (the releases' wolf3d-shareware.zip, or a full game's; the more-games image)
 roms/<system>/            emulator ROMs, below
 ```
 
 The ByteBoi starts in retro-go's launcher, one tab per system. A PWAD asks for its IWAD. Later power-ons go
 straight back to the last game (the launcher's "Startup" option); quitting from retro-go's menu returns to the
 launcher. Doom's saves go to `retro-go/saves/doom/`, Duke's next to the GRP, Tyrian's to
-`retro-go/saves/opentyrian/`, Celeste's resume to `retro-go/saves/celeste/`, retro-go's settings to
-`retro-go/config/`.
+`retro-go/saves/opentyrian/`, Celeste's resume to `retro-go/saves/celeste/`, Wolfenstein 3D's saves and settings to
+`retro-go/saves/wolf3d/`, retro-go's settings to `retro-go/config/`.
 
 ### Duke Nukem 3D
 
@@ -107,6 +108,19 @@ the same from the submodule, converting its music for the ByteBoi). The launcher
 start that. PICO-8's 128x128 screen is scaled to 240x240 in the middle of the display, square pixels (retro-go's
 filter starts Off for it: its options change that); sound and music at 22 kHz. A power-off resumes at the next
 start where the game was (once; not at the title). No save slots: PICO-8's game has none.
+
+### Wolfenstein 3D
+
+The more-games image's shooter: [Intenseflow](https://github.com/fabiangreffrath/wolf4sdl), a Wolf4SDL port of
+id Software's Wolfenstein 3D. Each release attaches `wolf3d-shareware.zip`, the shareware's first episode (id's
+1.4 release, freely distributable as shareware: its `VENDOR.DOC` is in the zip): unzip it at the card's root (it
+holds `roms/wolf3d/`; `wolf3d/tools/make_data.sh <dir>` makes the same from id's release). A full game's files (the
+six-episode `*.WL6`, the three-episode `*.WL3`, Spear of Destiny's `*.SOD` or its demo's `*.SDM`) go in the same
+folder, beside the shareware or instead of it. The launcher's Wolfenstein 3D tab lists each set's `VSWAP` file:
+start that (only the shareware was tried). The 320x200 picture fills the screen's width; sound at 22 kHz, the
+AdLib music on Doom's OPL synth, the digitized sounds as recorded. The signon screen waits for a key, as the
+original. Saves and settings are the game's own (its menu's Save Game, Load Game). A power-off in a level resumes
+there at the next start (once, after the signon's key); from the game's menu it goes without (the savegames stay).
 
 ### Emulator ROMs
 
@@ -150,16 +164,16 @@ may run out of the 4 MB of PSRAM. A WAD's `.txt` usually says what it needs: pic
 
 ## Controls
 
-| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian | Celeste |
-|---|---|---|---|---|
-| D-pad | move, turn; menus | walk, turn; menus | fly; menus | move; aim the dash |
-| A | fire; confirm | fire; confirm | fire; confirm | jump; start |
-| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks | dash; start |
-| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm | pause |
-| C + A | next weapon | next weapon | | |
-| C + Down, C + Left/Right | | use the inventory item, choose it | | |
-| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu | held: retro-go menu |
-| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options | retro-go options |
+| ByteBoi | Doom | Duke Nukem 3D | OpenTyrian | Celeste | Wolfenstein 3D |
+|---|---|---|---|---|---|
+| D-pad | move, turn; menus | walk, turn; menus | fly; menus | move; aim the dash | move, turn; menus |
+| A | fire; confirm | fire; confirm | fire; confirm | jump; start | fire; confirm, yes |
+| B (hold) | run; with left/right: strafe; back | strafe with left/right, jump with up, crouch with down; back | fire the sidekicks | dash; start | strafe with left/right; back, no |
+| C | use (doors, switches) | open, use; confirm | rear weapon's mode; confirm | pause | open, use; confirm |
+| C + A | next weapon | next weapon | | | next weapon |
+| C + Down, C + Left/Right | | use the inventory item, choose it | | | |
+| C + B | game menu; held: retro-go menu (quit, ...) | game menu; held: retro-go menu | game menu, back; held: retro-go menu | held: retro-go menu | game menu, back; held: retro-go menu |
+| C + Up | retro-go options (volume, brightness, auto sleep) | retro-go options | retro-go options | retro-go options | retro-go options |
 
 In the launcher and emulators C is START, C + A SELECT, C + B MENU and C + Up OPTION. Duke's saves are named
 after their level (no keyboard).
@@ -168,8 +182,8 @@ after their level (no keyboard).
 
 - ByteBoi v1.0 (another display; buttons on an I/O expander): the firmware switches off at once.
 - Multiplayer: built without networking.
-- retro-go's save states in Doom, Duke, Tyrian and Celeste: use the games' own save slots (Celeste: the resume
-  after a power-off).
+- retro-go's save states in Doom, Duke, Tyrian, Celeste and Wolfenstein 3D: use the games' own save slots (Celeste:
+  the resume after a power-off).
 - Resume in the launcher and emulators: they auto-sleep and power off without saving state (a game's own save
   RAM is written).
 
@@ -180,12 +194,15 @@ patch does: [PATCHES.md](PATCHES.md).
 
 ## License
 
-GPL v2 ([LICENSE](LICENSE)), as retro-go, PrBoom, Chocolate Duke3D and OpenTyrian (v2 or later), whose BUILD engine sources are also under
-Ken Silverman's BUILD licence (`duke3d/port/video.c` is derived from them). Doom and Doom II WADs and Duke Nukem 3D's
+GPL v2 ([LICENSE](LICENSE)), as retro-go, PrBoom, Chocolate Duke3D (whose BUILD engine sources are also under Ken
+Silverman's BUILD licence: `duke3d/port/video.c` is derived from them), OpenTyrian (v2 or later) and Intenseflow
+(id's Wolfenstein 3D source licence or GPL v2, at the user's choice: GPL v2 here). Doom and Doom II WADs and Duke Nukem 3D's
 GRP are not included: use your own copies (or [Freedoom](https://freedoom.github.io/), Duke's shareware). Tyrian
 2.1's data was made freeware by its authors (2004; OpenTyrian's own releases include it): not in this
 repository, attached to the releases without the DOS tools. Its `license.doc` and `file_id.diz` are the 1995
 commercial release's, left in that zip: they say copying is prohibited, which the freeware release superseded.
+Wolfenstein 3D's shareware episode is id Software's, distributed as shareware under its `VENDOR.DOC` (in
+`wolf3d-shareware.zip`, which repackages the 1.4 release's files unchanged); the full game is not included.
 
 **Celeste: no licence.** Celeste Classic is Maddy Thorson's and Noel Berry's. [ccleste](https://github.com/lemon32767/ccleste),
 the C port the `celeste` app is built on (`celeste/upstream`, a submodule), publishes no licence: its author grants
