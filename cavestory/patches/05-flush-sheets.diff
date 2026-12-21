@@ -1,0 +1,22 @@
+Retro-ByteBoi: the sprite sheets and backdrops freed at every stage load, not only in upstream's palette mode
+(unfinished: off). Sheets load as they are first drawn and stayed: all 83 come to 3 MB at 8 bits a pixel, the
+ByteBoi has 4 MB of PSRAM. The smoke test's heap step: twelve stages under 2.5 MB.
+
+--- a/map.cpp
++++ b/map.cpp
+@@ -30,11 +30,11 @@
+ 	game.curmap = stage_no;		// do it now so onspawn events will have it
+ 	
+ 	if (use_palette)
+-	{
+ 		palette_reset();
+-		Sprites::FlushSheets();
+-		map_flush_graphics();
+-	}
++	// the last stage's sprite sheets and backdrops, at every stage (upstream: only in its palette mode): the
++	// sheets a stage draws load as it draws them, and all of them are 3 MB, the ByteBoi's PSRAM 4
++	Sprites::FlushSheets();
++	map_flush_graphics();
+ 
+ 	if (Tileset::Load(stages[stage_no].tileset))
+ 		return 1;

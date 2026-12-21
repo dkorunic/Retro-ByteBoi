@@ -1,0 +1,57 @@
+Retro-ByteBoi: no stack frame over 16 KB (the game runs in the ByteBoi's main task). The replay slot search
+(34 KB of slot records) is left out: no replay is recorded (patch 01), nothing else calls it. load_wavetable's
+25 KB buffer is allocated, and zeroed: wavetable.dat is a byte shorter than the read, whose last sample was the
+stack's.
+
+--- a/replay.cpp
++++ b/replay.cpp
+@@ -379,6 +379,7 @@
+ }
+ 
+ 
++#if 0	// (no replay recorded: its slot search had a 34 KB frame)
+ bool Replay::begin_record_next()
+ {
+ 	int slot = GetAvailableSlot();
+@@ -455,6 +456,7 @@
+ 	staterr("GetAvailableSlot: deleted one but still none available???");
+ 	return -1;
+ }
++#endif
+ 
+ 
+ /*
+--- a/sound/org.cpp
++++ b/sound/org.cpp
+@@ -265,8 +265,7 @@
+ int wav, sampl;
+ FILE *fp;
+ #define BUF_SIZE		(100 * 256)
+-signed char buffer[BUF_SIZE + 1];
+-signed char *ptr;
++signed char *buffer, *ptr;
+ 
+ 	fp = fileopen(fname, "rb");
+ 	if (!fp)
+@@ -275,6 +274,13 @@
+ 		return 1;
+ 	}
+ 	
++	// on the heap, not 25 KB of the ByteBoi's main task stack; zeroed: the file is a byte short of BUF_SIZE
++	buffer = (signed char *)calloc(1, BUF_SIZE + 1);
++	if (!buffer)
++	{
++		fclose(fp);
++		return 1;
++	}
+ 	fread(buffer, BUF_SIZE, 1, fp);
+ 	fclose(fp);
+ 	
+@@ -288,6 +294,7 @@
+ 		}
+ 	}
+ 	
++	free(buffer);
+ 	return 0;
+ }
+ 
