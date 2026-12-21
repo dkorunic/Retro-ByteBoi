@@ -232,8 +232,12 @@ ByteBoi platform (`games/common/`). Applied into `build/retro-go/wolf3d/upstream
   without the audio lock (06); Save Game stayed on after a lost game, and its save (no weapon) drew from a NULL
   picture when loaded (07).
 - The signon pictures are const: in flash, not 125 KB of the ESP32's internal RAM (08).
+- A power-off with the menu open in a level stores the game too (09: `port_game_loop` in the main menu's wait loop;
+  the menu blocks the frame loop and is Wolf's only pause).
 
 Outside the patches: the screen is upstream's 320x200 (`--res 320 200`), sound 22050 Hz; the buttons are key
 events (`port/input.c`: C sends Space and Return, C+A the mouse wheel's next weapon, bound at the start when
 unbound); the resume file is a savegame behind a version word (the build's and the data set's), refused from another
-build or set; the settings are written at a power-off too (upstream writes them at its own Quit).
+build or set; the settings are written at a power-off too (upstream writes them at its own Quit), once they were
+read (a set that fails its check quits before: its zeros, sound off, would replace them); `--datadir` is the
+launcher's file's folder, so a set may sit in a folder of its own.

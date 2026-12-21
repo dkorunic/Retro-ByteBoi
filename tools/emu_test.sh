@@ -14,7 +14,7 @@
 #   more-tyrian-nodata  v2.0, SPI: OpenTyrian without its data: says so (an alert; OK goes back to the launcher)
 #   more-celeste   v2.0, SPI: Celeste (ota_2) with its data (celeste/tools/make_data.sh's): its title and music
 #   more-celeste-nodata  v2.6, SDMMC: Celeste without its data: says so
-#   more-wolf3d    v2.0, SPI: Wolfenstein 3D (ota_3) with the shareware (wolf3d/tools/make_data.sh's): its signon
+#   more-wolf3d    v2.0, SPI: Wolfenstein 3D (ota_3) with the shareware (wolf3d/tools/make_data.sh's) in a subfolder: its signon
 #                  (its "Press a key" waits: esp-emu has no buttons)
 #   more-wolf3d-nodata  v2.6, SDMMC: Wolfenstein 3D without its data: says so
 #   more-doom      v2.0, SPI: Doom from its partition there (ota_4)
@@ -147,7 +147,12 @@ prep more-tyrian "$MORE_IMAGE" 1 2 tyrian "$ROOT/opentyrian/data" tyrian.exe
 prep more-tyrian-nodata "$MORE_IMAGE" 1 1 "" ""
 prep more-celeste "$MORE_IMAGE" 2 1 celeste "$ROOT/build/celeste-data/roms/celeste" celeste.p8
 prep more-celeste-nodata "$MORE_IMAGE" 2 2 "" ""
-prep more-wolf3d "$MORE_IMAGE" 3 1 wolf3d "$ROOT/build/wolf3d-data/roms/wolf3d" VSWAP.WL1
+# The shareware in a folder of its own, as a set copied whole (the launcher lists subfolders' files): data there
+mkdir -p "$TMP/more-wolf3d.sd/roms/wolf3d/shareware" "$TMP/more-wolf3d.sd/retro-go/config"
+cp "$ROOT"/build/wolf3d-data/roms/wolf3d/* "$TMP/more-wolf3d.sd/roms/wolf3d/shareware/"
+echo '{"BootName":"wolf3d","BootArgs":"/sd/roms/wolf3d/shareware/VSWAP.WL1","BootFlags":0}' \
+	>"$TMP/more-wolf3d.sd/retro-go/config/boot.json"
+prep more-wolf3d "$MORE_IMAGE" 3 1 "" ""
 prep more-wolf3d-nodata "$MORE_IMAGE" 3 2 "" ""
 prep more-doom "$MORE_IMAGE" 4 1 doom "$ROOT/wads/freedoom1.wad"
 run launcher 15 cs=2 'I/O expander absent: v1\.1' 'using SDSPI' 'Storage mounted' "Tab 'duke3d' added" "!Tab 'tyrian' added" "!Tab 'celeste' added" "!Tab 'wolf3d' added"
@@ -164,7 +169,7 @@ run more-tyrian-nodata 30 cs=2 'using SDSPI' 'No game data: .*tyrian1\.lvl' '!Ga
 run more-celeste "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*gfx\.bmp' 'Celeste: ready' 'Audio: 22050 Hz' 'Celeste: music .*mus40\.pcm playing' \
 	'First frame' '!Celeste: (no|can.t|music .* missing|music unreadable)'
 run more-celeste-nodata 30 slot=1 'using SDMMC' 'No game data: .*gfx\.bmp' '!Game data found'
-run more-wolf3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*VSWAP\.WL1' 'Game layout: Wolf3d Shareware v1\.4' \
+run more-wolf3d "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'Game data found: .*wolf3d/shareware/VSWAP\.WL1' 'Game layout: Wolf3d Shareware v1\.4' \
 	'Audio: 22050 Hz' 'First frame'
 run more-wolf3d-nodata 30 slot=1 'using SDMMC' 'No game data: .*VSWAP\.WL1' '!Game data found'
 run more-doom "$SECONDS_PER_GAME" cs=2 'using SDSPI' 'IWAD found' 'G_DoPlayDemo'

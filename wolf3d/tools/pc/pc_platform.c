@@ -35,6 +35,7 @@ static long frames_shown;
 static int audio_rate;
 static long audio_frames, audio_nonzero;
 static bool ended, power_due;
+static int64_t power_at; // when the power step came: games/common waits 15 s for a frame to store from
 static uint32_t sound_crc;
 static uint32_t random_state; // random:'s generator (xorshift32), 0 when not in a random step
 static int64_t random_next_us;
@@ -156,6 +157,7 @@ static void print_state(const char *name)
 
 static void exit_state(void)
 {
+    port_write_config(); // the device's shutdown (games/common's hook) on every exit, power-off included
     if (!ended)
         print_state("exit");
     ended = true;
@@ -227,6 +229,7 @@ static void next_step(void)
         else if (!strcmp(step, "power")) // no button from here on: the next frame powers off
         {
             power_due = true;
+            power_at = clock_us;
             step_keys = 0;
             step_end = INT64_MAX;
             return;
@@ -276,7 +279,8 @@ uint32_t port_buttons(void)
     run_script();
     for (; random_state && random_next_us <= clock_us; random_next_us += 10 * FRAME_US)
         step_keys = random_keys();
-    if (power_due && !port_game_in_progress()) // as the device's power_tick: nothing to store, off at once
+    // As the device's power_tick: nothing to store, off at once; no frame to store from in 15 s, off without
+    if (power_due && (!port_game_in_progress() || clock_us - power_at > 15000000))
         power_off(false);
     return step_keys;
 }

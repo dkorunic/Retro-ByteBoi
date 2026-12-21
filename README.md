@@ -120,7 +120,9 @@ folder, beside the shareware or instead of it. The launcher's Wolfenstein 3D tab
 start that (only the shareware was tried). The 320x200 picture fills the screen's width; sound at 22 kHz, the
 AdLib music on Doom's OPL synth, the digitized sounds as recorded. The signon screen waits for a key, as the
 original. Saves and settings are the game's own (its menu's Save Game, Load Game). A power-off in a level resumes
-there at the next start (once, after the signon's key); from the game's menu it goes without (the savegames stay).
+there at the next start (once, after the signon's key), from the game's menu too; from the menu's own submenus, the
+intermission and the death screen it goes without (the savegames stay). A data set may sit in a folder of its own
+under `roms/wolf3d/`.
 
 ### Emulator ROMs
 
