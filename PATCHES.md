@@ -3,8 +3,9 @@
 `tools/build.sh` copies the `retro-go` submodule (never edited in place) to `build/retro-go/`, adds the
 `target/byteboi-2` target and applies `patches/*.diff` in name order without fuzz: a patch that no longer fits
 fails the build. Duke Nukem 3D's patches to the `chocolate_duke3D` submodule are in `duke3d/patches/`, applied the
-same way by `duke3d/tools/patch_duke.sh`, and OpenTyrian's to its submodule in `opentyrian/patches/`, by
-`opentyrian/tools/patch_opentyrian.sh`. Each patch's header says why it exists.
+same way by `duke3d/tools/patch_duke.sh`, OpenTyrian's to its submodule in `opentyrian/patches/`, by
+`opentyrian/tools/patch_opentyrian.sh`, and ccleste's (Celeste) in `celeste/patches/`, by
+`celeste/tools/patch_celeste.sh`. Each patch's header says why it exists.
 
 ## retro-go and Doom (`patches/`)
 
@@ -101,6 +102,7 @@ same way by `duke3d/tools/patch_duke.sh`, and OpenTyrian's to its submodule in `
   used now, and the unpacked file is checked against the zip's CRC-32 (a damaged file is refused, not run).
 - 53: OpenTyrian (`opentyrian/`) is an app rg_tool.py builds and a launcher tab, Tyrian, listing `roms/tyrian`'s
   `tyrian.exe` (the more-games image only: the tab shows where the app's partition is).
+- 54: Celeste (`celeste/`) likewise: an app and a launcher tab, Celeste, listing `roms/celeste`'s `celeste.p8`.
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
@@ -193,3 +195,16 @@ Outside the patches: the game's 0.56 MB of statics go to PSRAM (`opentyrian/comp
 11 kHz sound goes out at 22 kHz (each sample twice: the DAC's minimum), and a power-off saves only where Tyrian
 itself would (it has no save inside a level): in a level the resume is that level's start.
 
+## Celeste (`celeste/patches/`)
+
+The `celeste` app (more-games image) is ccleste's game logic (`celeste.c`) on our platform layer (`celeste/port/`:
+the PICO-8 drawing calls on a 128x128 frame, the buttons, sound effects and music, the resume) in place of its
+`sdl12main.c`, on the shared ByteBoi platform (`games/common/`). One patch, applied into
+`build/retro-go/celeste/upstream`:
+
+- The game says whether it's under way (01: `Celeste_P8_in_game()`, not the title), so a power-off keeps only a game.
+
+Outside the patches: retro-go scales the frame to 240x240 (its filter Off at the first start: nearest neighbour);
+the music is upstream's Ogg files converted to raw 16-bit (`celeste/tools/make_data.sh`, on stb_vorbis) and read
+from the card by the sound task, outside the audio lock; the resume file holds the game's state, the camera, the
+music and the frame as shown, refused from another build (the state holds a pointer).

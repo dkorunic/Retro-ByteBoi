@@ -14,7 +14,7 @@ permissions:
 # Dependabot keeps them current.
 jobs:
   smoke-test:
-    name: Smoke test (engines under ASan/UBSan, Freedoom, Duke Nukem 3D shareware, Tyrian 2.1)
+    name: Smoke test (engines under ASan/UBSan, Freedoom, Duke Nukem 3D shareware, Tyrian 2.1, Celeste)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,6 +25,7 @@ jobs:
       - run: tools/ym2612_test.sh
       - run: duke3d/tools/get_shareware.sh && duke3d/tools/smoke_test.sh
       - run: opentyrian/tools/get_data.sh && opentyrian/tools/smoke_test.sh
+      - run: celeste/tools/smoke_test.sh # its data from the submodule, the music converted (make_data.sh)
 
   firmware:
     name: Firmware
@@ -64,9 +65,13 @@ jobs:
       - name: Emulator check
         shell: bash
         run: |
-          command -v unzip >/dev/null || { apt-get update && apt-get install -y --no-install-recommends unzip; }
+          command -v unzip >/dev/null && command -v zip >/dev/null && command -v cc >/dev/null ||
+            { apt-get update && apt-get install -y --no-install-recommends unzip zip gcc libc6-dev; }
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init celeste/upstream # Celeste's data (make_data.sh converts its music)
           . "$IDF_PATH/export.sh"
           tools/get_freedoom.sh && duke3d/tools/get_shareware.sh && opentyrian/tools/get_data.sh && tools/get_esp_emu.sh
+          celeste/tools/make_data.sh build/celeste-data
           tools/emu_test.sh
 
   release:
@@ -82,6 +87,7 @@ jobs:
         with:
           name: retro-byteboi-firmware
       - run: opentyrian/tools/get_data.sh && opentyrian/tools/make_data.sh . # tyrian-data.zip: the SD card's roms/tyrian
+      - run: git submodule update --init celeste/upstream && celeste/tools/make_data.sh . # celeste-data.zip: roms/celeste
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           generate_release_notes: true
@@ -89,6 +95,7 @@ jobs:
             retro-byteboi.bin
             retro-byteboi-more.bin
             tyrian-data.zip
+            celeste-data.zip
 
   pages:
     name: Browser installer (GitHub Pages)

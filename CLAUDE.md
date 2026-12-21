@@ -5,11 +5,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Retro-ByteBoi (formerly ByteBoi-Doom): ESP32 firmware running retro-go's Doom (`prboom-go`, PrBoom 2.5.0) on a CircuitMess ByteBoi,
 revisions 1.1, 2.0 and 2.6, from one image, with retro-go's `launcher`, `retro-core` and `gwenesis` alongside (the
 apps of retro-go's byteboi-rev1 target; retro-core without SNES, Lynx, Game & Watch, PC Engine and ColecoVision, patch 24) and
-our own `duke3d` app (Chocolate Duke3D, `duke3d/`); and a second image, the more-games one, with our `opentyrian` app
-(`opentyrian/`) on the shared ByteBoi platform `games/common/`. Our patches are Doom's and the shared target's; the emulators are
+our own `duke3d` app (Chocolate Duke3D, `duke3d/`); and a second image, the more-games one, with our `opentyrian`
+(`opentyrian/`) and `celeste` (`celeste/`) apps on the shared ByteBoi platform `games/common/`. Our patches are Doom's and the shared target's; the emulators are
 stock but for gnuboy's SRAM save (41) and gwenesis's speed (48-51). WADs, ROMs, GRPs and savegames are on the SD card. README.md covers flashing, the SD layout (WADs, Duke's GRP;
 the emulators' ROM folders, BIOS files) and controls, briefly; DEVELOPMENT.md building, testing (PC, esp-emu, the
-first device test), performance and CI; PATCHES.md what each patch (Doom's, Duke's and Tyrian's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
+first device test), performance and CI; PATCHES.md what each patch (Doom's, Duke's, Tyrian's and Celeste's) does: keep it in step. Sibling projects: the CircuitMess sources in `/root/work/src/byteboi/`
 (ByteBoi-Library is the hardware reference), and CGB-Bit / Anarch-Bit in `/root/work/src/bit/` (same patterns).
 
 ## Commands
@@ -32,11 +32,14 @@ duke3d/tools/make_launcher_images.py  # redraws duke3d/launcher/*.png, the launc
 duke3d/tools/smoke_test.sh            # PC, ASan/UBSan, ~9 min: title, new game, walk, fire, save, load, sound, music, power-off + resume, cut saves, other GRP's record, menu quit, 120 min soak
 idf.py -C build/retro-go/duke3d -p /dev/ttyUSB0 monitor
 tools/get_esp_emu.sh                  # Espressif's ESP32 emulator esp-emu 1.5.0 into build/esp-emu (SHA-256 checked)
-tools/emu_test.sh [secs]              # the built images in esp-emu, ~10 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Tyrian v2.6 to its demo (+150 s), Tyrian without data v2.0, Doom v2.0; ONLY="<runs>", KEEP=<dir>
+tools/emu_test.sh [secs]              # the built images in esp-emu, ~10 min: launcher v1.1/SPI SD, Doom v2.6/SDMMC, Duke v2.0/SPI; more image: launcher v2.6 with a main-image card, Tyrian v2.6 to its demo (+150 s), Tyrian without data v2.0, Celeste v2.0, Celeste without data v2.6, Doom v2.0; ONLY="<runs>", KEEP=<dir>
 opentyrian/tools/get_data.sh          # Tyrian 2.1 (freeware) into opentyrian/data/ (SHA-256 checked)
 opentyrian/tools/smoke_test.sh        # PC, ASan/UBSan, ~2 min: stack frames, OPL vibrato, title, play, save/load, cut saves, power/resume, 120 min soak
 opentyrian/tools/make_data.sh <dir>   # tyrian-data.zip (roms/tyrian, no DOS tools; the release attaches it)
 opentyrian/tools/make_launcher_images.py  # redraws opentyrian/launcher/*.png, the Tyrian tab (our own art)
+celeste/tools/make_data.sh <dir>      # <dir>/roms/celeste + celeste-data.zip: ccleste's data, its Ogg music to raw PCM (stb_vorbis, pinned, SHA-256)
+celeste/tools/smoke_test.sh           # PC, ASan/UBSan, <1 min: title, missing data, slow card, held keys, play, pause, power/resume, stale resume, cut saves, 120 min soak
+celeste/tools/make_launcher_images.py # redraws celeste/launcher/*.png, the Celeste tab (our own art)
 tools/ym2612_test.sh                  # PC, seconds: patch 49's YM2612 (log replay, core 0's timers) against the stock one, reads and samples
 ```
 
@@ -140,7 +143,7 @@ symbols/strings for what a change is meant to do.
   The more-games image (`partitions-more.csv`, `build/retro-byteboi-more.bin`; design in
   `docs/superpowers/specs/2026-12-20-more-games-image-design.md`): launcher, then in priority order OpenTyrian,
   Celeste, Wolf3D, Cave Story (ports to come), Doom last only if it fits: opentyrian ota_1 (0xb0000, 635 KB),
-  prboom-go ota_2. The same launcher and prboom-go binaries
+  celeste ota_2 (0x80000, 431 KB), prboom-go ota_3. The same launcher and prboom-go binaries
   (an app runs from any partition; the launcher hides tabs whose partition is missing). OTA subtypes must run from
   ota_0 without a gap (IDF's bootloader picks `ota[seq % count]`, `esp_ota_set_boot_partition` refuses a subtype
   >= the count: esp-emu's more-doom run booted the launcher with Doom at ota_5): a new app takes the next one. retro-go switches apps through otadata and keeps booting the last one
@@ -404,6 +407,20 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;
   the freeware release superseded them (README). Untested on a device.
+- Celeste (`celeste/`, more-games image, ours, on the `celeste/upstream` submodule: ccleste, no licence, README says
+  so): Tyrian's layout (`tools/patch_celeste.sh`, patch 54's row and tab: `roms/celeste`, `p8`, `celeste.p8` its
+  entry). No SDL stand-in: `port/platform.c` is the PICO-8 callbacks (`Celeste_P8_set_call_func`) on the 128x128
+  frame (sdl12main.c at scale 1: gfx.bmp/font.bmp read as palette indices, colour 0 transparent, `pal()` maps colours
+  as drawn; its tile_flags read guarded: 128 entries, tiles to 255), the buttons (A jump, B dash, C pause; a virtual
+  key's held sources ignored, Tyrian's mask; the title's "x+c" printed "a+b"), 30 FPS. `port/audio.c`: 23 WAVs
+  (22050 Hz mono S16) in memory on 8 channels; music `mus*.pcm` (`tools/make_data.sh`: upstream's Ogg via
+  `tools/ogg2pcm.c` on stb_vorbis) opened and read by the sound task in `port_audio_mix` outside the audio lock (a
+  slow card delays the sound, not the game: the smoke test's `slowsd:50`, over a frame's 33 ms: 20 fit in its slack),
+  fades and loop. The app sets retro-go's filter Off once (`DispFilter` never stored): nearest neighbour to 240x240.
+  Patch 01 `Celeste_P8_in_game()`. Resume (`port/resume.c`): state + camera + music + the shown frame (`_draw` moves
+  clouds/particles, draws nothing while `freeze`) in `saves/celeste/resume.sav`, removed before use; its version word
+  is FNV-1a of `port_build_id()` (the device: ELF SHA-256; the state holds a text pointer) xor the state size.
+  Statics (79 KB) to PSRAM (linker.lf); main task 12 KB (esp-emu's title: 3.9 KB used). Untested on a device.
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
@@ -420,8 +437,9 @@ itself is 320x240.
 
 - `.github/workflows/build.yml`: smoke-test job (ubuntu-latest plus `gcc-multilib` for `-m32`), firmware job
   (`tools/build.sh` in a digest-pinned `espressif/idf:v5.4.1` container, which lacks `rsync`/`patch` until
-  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin` and
-  `retro-byteboi-more.bin`, whole images at 0x0, also for updates, and `tyrian-data.zip`) and a GitHub Pages job. Actions are pinned to commit SHAs
+  installed), emulator job (`tools/emu_test.sh` on the firmware artifact, same container, plus `unzip`, `zip`, `gcc` and the
+  celeste submodule for its data), and on `v*` tags a release job (the only one with `contents: write`: `retro-byteboi.bin` and
+  `retro-byteboi-more.bin`, whole images at 0x0, also for updates, `tyrian-data.zip` and `celeste-data.zip`) and a GitHub Pages job. Actions are pinned to commit SHAs
   (version in a comment); Dependabot updates them and the retro-go submodule weekly (`.github/dependabot.yml`).
   Both jobs were checked in Docker (ubuntu:24.04 amd64; the IDF image); smoke-test numbers match the local run.
 - `web/`: ESP Web Tools 10.4.0 from npm, SHA-512 pinned, served from the site. One part, the whole image at 0
