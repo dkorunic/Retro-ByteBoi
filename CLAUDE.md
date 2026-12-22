@@ -78,7 +78,7 @@ symbols/strings for what a change is meant to do.
   landscape is MADCTL MV|MY (`RG_SCREEN_ROTATION` 5): CircuitOS's `Display::begin` runs LovyanGFX at rotation 3 and
   keeps it for ByteBoi's rotation 1 (MV|MY|ML at offset_rotation 0), as retro-go's byteboi-rev1 sends MY|MV;
   LCMCTRL 0x2C's XBGR inverts MADCTL's BGR bit, so `RG_SCREEN_RGB_BGR` 0 is BGR on the panel, as LovyanGFX's MADCTL
-  BGR with LCMCTRL 0x0C; SPI mode 3 as ByteBoi-Library (patch 25); neither confirmed on a device yet. The rest of
+  BGR with LCMCTRL 0x0C; SPI mode 3 as ByteBoi-Library (patch 25); both right on a device. The rest of
   `RG_SCREEN_INIT` is LovyanGFX's Panel_ST7789 list (VCOMS 0x28, VRHS 0x10, RAMCTRL, its gamma; PORCTRL/FRCTRL2 at
   reset values), as the stock firmware; MADCTL leaves out LovyanGFX's ML/MH (refresh order only). v1.1
   (ByteBoi-Library Pins2, panel2) is 2.0 with its ST7789 turned 180 degrees (LovyanGFX offset_rotation 2: MADCTL
@@ -391,7 +391,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   `loadplayer`, `loadpheader`, config.c's `readsavenames`, resume.c), `saveplayer` through `port_save_create`/
   `port_save_commit` ("SAVE FAILED" on `ferror`: `dfwrite` doesn't check). The PC test cuts slot 0 both ways
   between its two runs. `duke3d.tmp` is the game's own screen-capture file (`savetemp`, never read back), not ours.
-  Untested on a device.
+  Played on a device.
 - OpenTyrian (`opentyrian/`, more-games image, ours, on the `opentyrian/upstream` submodule, pinned, never edited):
   Duke's layout. `tools/patch_retro_go.sh` copies `opentyrian/` (not patches/, tools/, data/, launcher/, upstream/),
   writes upstream plus `opentyrian/patches/*.diff` into its `upstream/` (`opentyrian/tools/patch_opentyrian.sh`) and
@@ -426,7 +426,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   (2000-01-01 on the virtual clock: the RNG seed and December's Christmas prompt); the emu cards carry
   `retro-go/cache/clock.bin` (mid-June) for the same prompt, which waits for a key. The title starts its demo
   after 30 s idle (more-tyrian's longer run reaches a level). Tyrian 2.1's zip carries the 1995 licence files;
-  the freeware release superseded them (README). Untested on a device.
+  the freeware release superseded them (README). Played on a device.
 - Celeste (`celeste/`, more-games image, ours, on the `celeste/upstream` submodule: ccleste, no licence, README says
   so): Tyrian's layout (`tools/patch_celeste.sh`, patch 54's row and tab: `roms/celeste`, `celeste.p8` its
   entry). No SDL stand-in: `port/platform.c` is the PICO-8 callbacks (`Celeste_P8_set_call_func`) on the 128x128
@@ -445,7 +445,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   Patch 01 `Celeste_P8_in_game()`. Resume (`port/resume.c`): state + camera + music + the shown frame (`_draw` moves
   clouds/particles, draws nothing while `freeze`) in `saves/celeste/resume.sav`, removed before use; its version word
   is FNV-1a of `port_build_id()` (the device: ELF SHA-256; the state holds a text pointer) xor the state size.
-  Statics (79 KB) to PSRAM (linker.lf); main task 12 KB (esp-emu's title: 3.9 KB used). Untested on a device.
+  Statics (79 KB) to PSRAM (linker.lf); main task 12 KB (esp-emu's title: 3.9 KB used). Played on a device.
 - Wolfenstein 3D (`wolf3d/`, more-games image, ours, on the `wolf3d/upstream` submodule: Intenseflow, Fabian
   Greffrath's Wolf4SDL, C++ on SDL3; id's licence or GPL v2): Tyrian's layout (`tools/patch_wolf3d.sh`, patch 55's
   row and tab: `roms/wolf3d`, whole names `vswap.wl6 vswap.wl3 vswap.sod vswap.wl1 vswap.sdm`: patch 55 matches a token with a dot against
@@ -473,7 +473,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   whole: code IRAM, variables internal, as Tyrian's (IRAM 28 KB left), main task 24 KB (guessed:
   esp-emu only reaches the signon; the PC's frames are under 16 KB). PC: Celeste's harness in C++; the soak's runs
   print their seeds (the game's Quit is in reach: many short runs). E1L1's first shot brings the guard behind the
-  door, who kills in about a second. Untested on a device.
+  door, who kills in about a second. Played on a device.
 - Controls: retro-go's Doom binds A fire, B run/strafe, START use, SELECT next weapon, MENU Doom menu (held:
   retro-go menu), OPTION retro-go options. ByteBoi C is START; C+A/B/Up are virtual SELECT/MENU/OPTION. A virtual
   key only replaces exactly its source keys, hence use on C rather than on a combination.
@@ -504,7 +504,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   1.78 MB at the title, 2.04 MB over twelve stages, 2.72 MB at the credits: tight. Main task 24 KB (10.3 KB left in
   esp-emu). PC: Wolf's harness in C, `console:` (the debug console) and `stage:` steps; the soak hops stages every
   2 min. The data (`tools/make_data.sh`) renders sndcache.pcm/drum.pcm with the plain PC build: CI's smoke job makes
-  the zip, the emulator and release jobs take it as an artifact. Untested on a device.
+  the zip, the emulator and release jobs take it as an artifact. Played on a device.
 
 Hardware (ByteBoi 2.x; v1.1 above; from ByteBoi-Library and CircuitMess's anatomy guide): ESP-WROOM-32 (4 MB flash, run in QIO) with
 an external Lyontek LY68L6400 PSRAM (64 Mbit, ESP32 maps 4 MB of it; CS GPIO16, CLK GPIO17), ST7789 320x240

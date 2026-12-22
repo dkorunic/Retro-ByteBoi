@@ -1,7 +1,7 @@
 # Retro-ByteBoi
 
 [retro-go](https://github.com/ducalex/retro-go) firmware for the CircuitMess ByteBoi (revisions 1.1, 2.0 and 2.6;
-not 1.0), centred on Doom. One image holds:
+not 1.0), centred on Doom. Two images, each a whole flash; the main one holds:
 
 - **Doom** (PrBoom 2.5.0, retro-go's `prboom-go`): Doom, Doom II, Freedoom and Boom/MBF PWADs, with sound effects
   and OPL music.
@@ -10,22 +10,26 @@ not 1.0), centred on Doom. One image holds:
   (`retro-core`) and Mega Drive / Genesis (`gwenesis`). SNES, Lynx, Game & Watch, PC Engine and ColecoVision are left out:
   no room in the 4 MB flash.
 
+The [more-games image](#the-more-games-image) holds native ports in place of the emulators and Duke: OpenTyrian,
+Celeste, Wolfenstein 3D, Cave Story and Doom.
+
 Games, ROMs and saves live on the SD card. In every app:
 
 - **Auto-sleep**: after 5 minutes without input (dimmed 10 s before) the ByteBoi powers off as its stock firmware
   does. Off, 1, 5, 15 or 30 minutes: "Auto sleep" in retro-go's options (C + Up).
-- **Empty battery**: at 1% or less it powers off. Doom and Duke also blink a battery icon at 15%.
-- **Resume** (Doom, Duke): a game in progress at an auto-sleep or empty battery is saved and resumes at the next
-  power-on. The power switch cuts power at once: save first.
+- **Empty battery**: at 1% or less it powers off. The games (not the launcher and emulators) also blink a battery
+  icon at 15%.
+- **Resume** (Doom, Duke, Tyrian, Celeste, Wolfenstein 3D, Cave Story): a game in progress at an auto-sleep or
+  empty battery is saved and resumes at the next power-on. The power switch cuts power at once: save first.
 - **Saves survive power cuts**: a save interrupted by power loss keeps the previous one.
 
 ![Freedoom: Phase 1 on the ByteBoi's 320x240 screen](demo.gif)
 
 *The firmware's engine run on a PC: Freedoom: Phase 1, the start of its DEMO1.*
 
-**Status: not yet tested on a ByteBoi.** It passes PC smoke tests and boots in Espressif's ESP32 emulator into the
-launcher, Doom and Duke Nukem 3D. Display orientation and colours, buttons, SD card and speaker are unconfirmed on
-real hardware: [DEVELOPMENT.md](DEVELOPMENT.md#first-test-on-a-device) lists what to check.
+**Status:** runs on ByteBoi hardware: every game and emulator of both images has been played on a device (the
+Mega Drive measured on a v2.6). If something is off, [DEVELOPMENT.md](DEVELOPMENT.md#first-test-on-a-device)
+lists what to check.
 
 ## Install
 
