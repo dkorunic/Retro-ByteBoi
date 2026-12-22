@@ -1,0 +1,22 @@
+Retro-ByteBoi: Doom's sound task at rg_display's priority (6), not 2.
+
+Both run on core 1. At 2 the sound task (mixing the effects and rendering the OPL music) ran only when the display
+task had nothing to do, and converting a full 8-bit frame takes most of that core: measured on a device with
+games/common's sound task, also at 2, the same scheme (Tyrian: the display task 70-75% of core 1, the mixing 22%,
+each 2.5 ms mix held up to 38 ms, past the output's ~33 ms of DMA buffers: the music lagged). At equal priority
+FreeRTOS alternates them at each 1 ms tick; not above: a mixer slower than the output would never block, and starve
+the display and the buttons' task. Doom itself not measured on a device.
+
+--- a/prboom-go/main/main.c
++++ b/prboom-go/main/main.c
+@@ -681,7 +681,9 @@
+     channels_lock = rg_mutex_create();
+     music_lock = rg_mutex_create();
+     // Retro-ByteBoi (patch 43): 3 KB; in 2 KB it had 608 bytes left at the least (esp-emu, a demo with music)
+-    rg_task_create("doom_sound", &soundTask, NULL, 3072, RG_TASK_PRIORITY_2, 1);
++    // Retro-ByteBoi (patch 58): priority 6, rg_display's, on the same core: below it the display task's frame
++    // conversion held the mixing up (Tyrian and Duke share the scheme); equal, the two alternate at each 1 ms tick
++    rg_task_create("doom_sound", &soundTask, NULL, 3072, RG_TASK_PRIORITY_6, 1);
+ }
+ 
+ void I_ShutdownSound(void)

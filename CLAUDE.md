@@ -224,7 +224,7 @@ symbols/strings for what a change is meant to do.
   a tick) took the app for hung: MENU there showed "App unresponsive", a 2 s hold `RG_PANIC`ked.
 - Buffers in `app_main` and on the power-off path are static: `D_DoomMain` never returns, and the main task's
   stack is prboom-go.sdkconfig's 16 KB (retro-go's 8 KB had 748 bytes left on the title demos in esp-emu: the
-  renderer's BSP walk recurses; 9.5 KB left now). The sound task has 3 KB (patch 43: in 2 KB, 608 bytes left). Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap; patch 35 parks the sound task
+  renderer's BSP walk recurses; 9.5 KB left now). The sound task has 3 KB (patch 43: in 2 KB, 608 bytes left), at rg_display's priority 6 (patch 58: at 2 the display's frame conversion held it up). Patch 11 also silences sound before `RG_EVENT_SHUTDOWN` frees the zone heap; patch 35 parks the sound task
   there too, as Duke's (`rg_audio_submit` returns at once once the output is down: it spun until the sleep).
   In PrBoom's sources `malloc`/`realloc`/`free` are `Z_*` macros (`z_zone.h`): never NULL; when memory runs out
   they purge `PU_CACHE` and retry, then `I_Error`, so a missing NULL check there isn't a bug.
@@ -281,7 +281,8 @@ symbols/strings for what a change is meant to do.
   paths go under `roms/duke3d` by link wraps (`port/paths.c`; FatFs has no current directory), saves and
   `DUKE3D.CFG` too. Buttons become DOS scancodes into `keyhandler()`, mapped by `ps[myconnectindex].gm` (game or
   menu); keys held across a switch are ignored until released, a virtual key's sources too (C+B's B released
-  first left C, a fresh START: Enter in the menu C+B had just opened; the smoke test's `menukept`). Sound is pulled: a core-1 task calls
+  first left C, a fresh START: Enter in the menu C+B had just opened; the smoke test's `menukept`). Sound is pulled: a core-1 task (priority 6, rg_display's: below it the
+  display's frame conversion, ~73% of the core, held its mixes up for a frame, Tyrian on a device) calls
   `port_audio_mix` (`MV_ServiceVoc`) at the game's 11025 Hz and sends each frame twice: the internal DAC's I2S mode
   can't run under ~19.5 kHz (IDF's `i2s_calculate_adc_dac_clock`: 160 MHz / (32 x rate) under 256; esp-emu showed it). The game runs in the main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE` 40 KB in its sdkconfig.defaults; a task of
   its own let `app_main` return, and retro-go's monitor reads the main task's stack every second; `saveplayer`'s and `loadplayer`'s
@@ -404,7 +405,7 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   settings via `XDG_CONFIG_HOME` (file.c's own lookup: `saves/opentyrian`). `games/common/byteboi_game.c` is Duke's
   main.c made generic (`byteboi_game_t`: name, data dir and a file to check, frame size, main, shutdown, resume
   hooks): frame/shown surfaces, palette resend, battery icon, MENU hold, options' Auto sleep, power, the sound task
-  (4 KB: Tyrian's mixer left 0.8 KB of 3) repeating 11025 Hz frames for the DAC, `__wrap_exit`; Duke keeps its own
+  (4 KB: Tyrian's mixer left 0.8 KB of 3; priority 6 as Duke's; a once-a-second `AUDIO:` line, its mixing and waiting) repeating 11025 Hz frames for the DAC, `__wrap_exit`; Duke keeps its own
   copy. Main task 24 KB (`opentyrian/sdkconfig.defaults`: esp-emu's 5.3 KB + JE_playCredits' 8.8 KB frame + 8 KB);
   statics (0.56 MB) to PSRAM (`components/opentyrian/linker.lf`), but opl.c's: the synth's code in IRAM, its variables
   and const tables internal (~12 KB; from PSRAM and flash a level's music took 33-76 ms per 11.6 ms buffer on a device). Patches: 01 help text bounds (ASan), 02 power-safe

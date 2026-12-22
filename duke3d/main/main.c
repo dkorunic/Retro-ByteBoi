@@ -381,8 +381,12 @@ void port_audio_start(int sample_rate)
 {
     audio_repeat = sample_rate >= DAC_MIN_RATE ? 1 : (DAC_MIN_RATE + sample_rate - 1) / sample_rate;
     rg_audio_set_sample_rate(sample_rate * audio_repeat);
+    // Priority 6, rg_display's (core 1): at 2 it ran only when the display task had nothing to do, and a full frame's
+    // conversion takes ~73% of the core: a Tyrian level's 2.5 ms mixes took up to 38 ms (AUDIO/CPU lines, a device).
+    // Equal, the two alternate at each 1 ms tick; not above: a mixer slower than the output would never block, and
+    // starve the display and the buttons
     if (!audio_task_handle)
-        audio_task_handle = rg_task_create("duke_audio", &audio_task, NULL, 3 * 1024, RG_TASK_PRIORITY_2, 1);
+        audio_task_handle = rg_task_create("duke_audio", &audio_task, NULL, 3 * 1024, RG_TASK_PRIORITY_6, 1);
     RG_ASSERT(audio_task_handle, "Out of memory");
     audio_on = true;
 }

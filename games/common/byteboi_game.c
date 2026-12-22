@@ -241,6 +241,38 @@ uint8_t *port_framebuffer(void)
 
 static int64_t last_tick; // rg_system_tick's last call: port_present, port_sleep_us
 
+#if configGENERATE_RUN_TIME_STATS
+// Once a second with an app's CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS (a diagnostic): each task's CPU time, in % of
+// one core, from FreeRTOS's counters (esp_timer us, switched in and out): whether a slow AUDIO mix is the mixing's own
+// time or the higher-priority tasks' on its core (rg_display, rg_spi) running over it. Tasks under 2% left out
+static void log_cpu(uint32_t span, bool print)
+{
+    enum { MAX_TASKS = 24 };
+    static TaskStatus_t tasks[MAX_TASKS];
+    static TaskHandle_t prev_task[MAX_TASKS];
+    static configRUN_TIME_COUNTER_TYPE prev_time[MAX_TASKS];
+    static int prev_count;
+    int count = uxTaskGetSystemState(tasks, MAX_TASKS, NULL);
+    char line[200];
+    int len = 0;
+    for (int i = 0; i < count && print; i++)
+    {
+        configRUN_TIME_COUNTER_TYPE was = 0;
+        for (int j = 0; j < prev_count; j++)
+            if (prev_task[j] == tasks[i].xHandle)
+                was = prev_time[j];
+        int pct = (int)((uint64_t)(uint32_t)(tasks[i].ulRunTimeCounter - was) * 100 / span);
+        if (pct >= 2 && len < (int)sizeof(line) - 40)
+            len += snprintf(line + len, sizeof(line) - len, " %s %d%%", tasks[i].pcTaskName, pct);
+    }
+    for (int i = 0; i < count; i++)
+        prev_task[i] = tasks[i].xHandle, prev_time[i] = tasks[i].ulRunTimeCounter;
+    prev_count = count;
+    if (print)
+        RG_LOGI("CPU:%s\n", len ? line : " -");
+}
+#endif
+
 // Once a second: the sound task's share of the time mixing and waiting for the output, its longest mix against a
 // buffer's time. Waiting near 0% means the output ran dry (a buzz, gaps, the music slowed): the mixing too slow
 static void log_audio(int64_t now)
@@ -254,6 +286,9 @@ static void log_audio(int64_t now)
     if (since && audio_on)
         RG_LOGI("AUDIO: mix %d%%, waits %d%%, longest mix %d us of %d\n", (int)((uint64_t)(mix - mix0) * 100 / span),
                 (int)((uint64_t)(wait - wait0) * 100 / span), (int)max, AUDIO_FRAMES * 1000000 / audio_out_rate);
+#if configGENERATE_RUN_TIME_STATS
+    log_cpu(span, since && audio_on);
+#endif
     since = now, mix0 = mix, wait0 = wait;
 }
 
@@ -407,8 +442,12 @@ void port_audio_start(int sample_rate)
     audio_out_rate = sample_rate * audio_repeat;
     rg_audio_set_sample_rate(audio_out_rate);
     RG_LOGI("Audio: %d Hz, out at %d\n", sample_rate, sample_rate * audio_repeat);
+    // Priority 6, rg_display's (core 1): at 2 it ran only when the display task had nothing to do, and a full frame's
+    // conversion takes ~73% of the core: a Tyrian level's 2.5 ms mixes took up to 38 ms (AUDIO/CPU lines, a device).
+    // Equal, the two alternate at each 1 ms tick; not above: a mixer slower than the output would never block, and
+    // starve the display and the buttons
     if (!audio_task_handle)
-        audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 4 * 1024, RG_TASK_PRIORITY_2, 1);
+        audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 4 * 1024, RG_TASK_PRIORITY_6, 1);
     RG_ASSERT(audio_task_handle, "Out of memory");
     if (game->audio_read && !read_task_handle)
     {

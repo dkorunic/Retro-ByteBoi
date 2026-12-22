@@ -120,6 +120,10 @@ submodule) in `cavestory/patches/`, by `cavestory/tools/patch_cavestory.sh`. Eac
   ports don't use). The line stands for the best file found under the tab's folder: the earliest of the tab's names
   (Wolfenstein's sets, best first), the largest of those (Duke's GRPs are all `DUKE3D.GRP`: the full game wins);
   the game gets its path as before. Recent and Favorites start them at once too.
+- 58: Doom's sound task at the display task's priority, 6 (was 2), both on core 1: below it, converting a full frame
+  (most of the core) held the mixing up past the output's buffers, as measured with Tyrian's (games/common) on a
+  device. Equal, FreeRTOS alternates them each 1 ms tick; not above, or a mixer slower than the output would starve
+  the display and the buttons.
 
 The target's flash runs in QIO mode (four data lines, DIO's two; `target/byteboi-2/sdkconfig`), for every app.
 
