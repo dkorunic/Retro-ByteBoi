@@ -30,7 +30,11 @@ static SemaphoreHandle_t audio_mutex;
 static volatile bool audio_on, audio_parked; // parked: retro-go is taking the output down (RG_EVENT_SHUTDOWN)
 static rg_task_t *audio_task_handle; // its stack: 4 KB, OpenTyrian's mixer and synth left 0.8 KB of 3 (esp-emu)
 static rg_task_t *read_task_handle;  // game->audio_read's: FatFs reads (Celeste's fopen/fread)
-static volatile int audio_repeat = 1;
+static volatile int audio_repeat = 1, audio_out_rate = 1; // audio_out_rate: the output's, the game's x repeat
+// The sound task's time, in us, running totals (32-bit: whole on either core; differences survive the wrap): mixing
+// (port_audio_mix, its lock wait included) and waiting for room in the output. Logged once a second by the game's
+// frame (log_audio): a line from the sound task could block it on the UART, the gap it would measure
+static volatile uint32_t audio_mix_us, audio_wait_us, audio_max_mix_us;
 
 // Power management, Doom's (prboom-go's main.c, patches 11, 18, 20-22): auto-sleep after some minutes without input
 // (the screen dims 10 s before; the options' "Auto sleep"), a blinking battery below 15% and a power-off when it's
@@ -237,6 +241,22 @@ uint8_t *port_framebuffer(void)
 
 static int64_t last_tick; // rg_system_tick's last call: port_present, port_sleep_us
 
+// Once a second: the sound task's share of the time mixing and waiting for the output, its longest mix against a
+// buffer's time. Waiting near 0% means the output ran dry (a buzz, gaps, the music slowed): the mixing too slow
+static void log_audio(int64_t now)
+{
+    static int64_t since;
+    static uint32_t mix0, wait0;
+    if (now - since < 1000000)
+        return;
+    uint32_t mix = audio_mix_us, wait = audio_wait_us, max = audio_max_mix_us, span = (uint32_t)(now - since);
+    audio_max_mix_us = 0;
+    if (since && audio_on)
+        RG_LOGI("AUDIO: mix %d%%, waits %d%%, longest mix %d us of %d\n", (int)((uint64_t)(mix - mix0) * 100 / span),
+                (int)((uint64_t)(wait - wait0) * 100 / span), (int)max, AUDIO_FRAMES * 1000000 / audio_out_rate);
+    since = now, mix0 = mix, wait0 = wait;
+}
+
 void port_present(void)
 {
     int64_t now = rg_system_timer();
@@ -251,6 +271,7 @@ void port_present(void)
     palette_pending = false; // sent with it
     rg_system_tick(last_tick ? now - last_tick : 0);
     last_tick = now;
+    log_audio(now);
 }
 
 void port_set_palette(const uint8_t *rgb)
@@ -341,9 +362,14 @@ static void audio_task(void *arg)
             continue;
         }
         int repeat = audio_repeat, mixed = AUDIO_FRAMES / repeat;
+        uint32_t t0 = (uint32_t)rg_system_timer();
         if (audio_on)
         {
             port_audio_mix((int16_t *)frames, mixed);
+            uint32_t mix = (uint32_t)rg_system_timer() - t0;
+            audio_mix_us += mix;
+            if (mix > audio_max_mix_us)
+                audio_max_mix_us = mix;
             for (int i = mixed - 1; i >= 0; i--) // from the end: each copy lands at or after its source
             {
                 rg_audio_frame_t f = frames[i];
@@ -353,7 +379,9 @@ static void audio_task(void *arg)
         }
         else
             memset(frames, 0, sizeof(frames));
+        uint32_t t1 = (uint32_t)rg_system_timer();
         rg_audio_submit(frames, mixed * repeat); // blocks while the output is full: paces the mixing
+        audio_wait_us += (uint32_t)rg_system_timer() - t1;
     }
 }
 
@@ -376,7 +404,8 @@ static void read_task(void *arg)
 void port_audio_start(int sample_rate)
 {
     audio_repeat = sample_rate >= DAC_MIN_RATE ? 1 : (DAC_MIN_RATE + sample_rate - 1) / sample_rate;
-    rg_audio_set_sample_rate(sample_rate * audio_repeat);
+    audio_out_rate = sample_rate * audio_repeat;
+    rg_audio_set_sample_rate(audio_out_rate);
     RG_LOGI("Audio: %d Hz, out at %d\n", sample_rate, sample_rate * audio_repeat);
     if (!audio_task_handle)
         audio_task_handle = rg_task_create("game_audio", &audio_task, NULL, 4 * 1024, RG_TASK_PRIORITY_2, 1);
