@@ -1,6 +1,10 @@
 # libopentyrian.a's variables (the game's statics: sprites, shapes, level state) in PSRAM, not the ESP32's ~300 KB of
 # DRAM, as Duke's (duke3d/components/duke3d/linker.lf: IDF's extram_bss is esp_wifi's only, and doesn't take COMMON).
 # Check: xtensa-esp32-elf-nm opentyrian.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx.
+# But not the OPL synthesizer (opl.c, ~12 KB of variables: wavtable, op, the vibrato/tremolo tables): it runs per sample
+# on core 1, and from PSRAM and flash, through a cache the display task and the game's PSRAM traffic keep evicting, a
+# level's music took 33-76 ms of every 11.6 ms buffer on a device (games/common's AUDIO line). Its code in IRAM, its
+# variables and const tables (opfuncs, the envelope steps it calls per operator) internal, as Duke's synth.
 [sections:opentyrian_bss]
 entries:
     .bss+
@@ -10,7 +14,14 @@ entries:
 entries:
     opentyrian_bss -> extern_ram
 
+[scheme:opentyrian_internal]
+entries:
+    opentyrian_bss -> dram0_bss
+    text -> iram0_text
+    rodata -> dram0_data
+
 [mapping:opentyrian]
 archive: libopentyrian.a
 entries:
     * (opentyrian_extram_bss)
+    opl (opentyrian_internal)

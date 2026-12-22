@@ -406,7 +406,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   hooks): frame/shown surfaces, palette resend, battery icon, MENU hold, options' Auto sleep, power, the sound task
   (4 KB: Tyrian's mixer left 0.8 KB of 3) repeating 11025 Hz frames for the DAC, `__wrap_exit`; Duke keeps its own
   copy. Main task 24 KB (`opentyrian/sdkconfig.defaults`: esp-emu's 5.3 KB + JE_playCredits' 8.8 KB frame + 8 KB);
-  statics (0.56 MB) to PSRAM (`components/opentyrian/linker.lf`). Patches: 01 help text bounds (ASan), 02 power-safe
+  statics (0.56 MB) to PSRAM (`components/opentyrian/linker.lf`), but opl.c's: the synth's code in IRAM, its variables
+  and const tables internal (~12 KB; from PSRAM and flash a level's music took 33-76 ms per 11.6 ms buffer on a device). Patches: 01 help text bounds (ASan), 02 power-safe
   user files (`userFileOpen`/`fileClose` through `port_save_create`/`commit`/`recover`; a `File.error` keeps the old
   file: `tools/file_test.c`), 03 OPL vibrato in 64 bits
   (overflowed at 11025 Hz; `tools/opl_test.c`), 04 OPL `BLOCKBUF_SIZE` 128 (6 KB of blocks overflowed the sound
