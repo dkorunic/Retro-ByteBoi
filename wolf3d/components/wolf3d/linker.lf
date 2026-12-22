@@ -4,6 +4,9 @@
 # and Duke's: each core's cache serves both flash code and PSRAM data, and the level, the page file's textures and
 # the frame are in PSRAM. Not measured on a device. Check: xtensa-esp32-elf-nm wolf3d.elf: PSRAM 0x3f8xxxxx-0x3fbxxxxx,
 # IRAM 0x4008xxxx-0x4009xxxx.
+# Not the OPL synthesizer (dbopl.c, port/opl3.c: the chip, its wave/multiplier tables, the 1 KB output block, ~14 KB;
+# ~10 KB of code): per sample on core 1, from PSRAM and flash through the cache the display task keeps evicting, as
+# Tyrian's synth was (music lagging in a level on a device). Its code in IRAM, its variables and const tables internal.
 [sections:wolf3d_bss]
 entries:
     .bss+
@@ -13,8 +16,16 @@ entries:
 entries:
     wolf3d_bss -> extern_ram
 
+[scheme:wolf3d_internal]
+entries:
+    wolf3d_bss -> dram0_bss
+    text -> iram0_text
+    rodata -> dram0_data
+
 [mapping:wolf3d]
 archive: libwolf3d.a
 entries:
     * (wolf3d_extram_bss)
     wl_draw (noflash_text)
+    dbopl (wolf3d_internal)
+    opl3 (wolf3d_internal)

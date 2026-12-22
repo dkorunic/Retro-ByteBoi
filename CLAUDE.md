@@ -469,7 +469,8 @@ too many or a lock held at `port_present` (a deadlock on the device). `MUSIC_Reg
   loaded from memory (`fmemopen`: FatFs frees a removed open file's clusters); in progress = (`ingame &&
   playstate == ex_stillplaying` or `port_between_levels`) `&& !demoplayback` (true in a menu opened from the level, which blocks PlayLoop: patch 09
   stores from the main menu; in a submenu the power-off waits 15 s, then goes without; the PC harness too). The signon's "Press a key" waits forever (esp-emu's run ends there).
-  Statics to PSRAM, wl_draw.cpp's code to IRAM (`noflash_text`, 14 KB; IRAM 37 KB left), main task 24 KB (guessed:
+  Statics to PSRAM, wl_draw.cpp's code to IRAM (`noflash_text`, 14 KB), and the OPL synth (dbopl.c, port/opl3.c)
+  whole: code IRAM, variables internal, as Tyrian's (IRAM 28 KB left), main task 24 KB (guessed:
   esp-emu only reaches the signon; the PC's frames are under 16 KB). PC: Celeste's harness in C++; the soak's runs
   print their seeds (the game's Quit is in reach: many short runs). E1L1's first shot brings the guard behind the
   door, who kills in about a second. Untested on a device.
